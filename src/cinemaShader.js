@@ -53,7 +53,8 @@ export const CINEMA_FRAGMENT_SHADER = /* glsl */`
   uniform float uVolumetric;
 
   // Viewport Inspector & Live A/B Split Wipe
-  uniform int uViewMode;        // 0:Beauty RT, 1:Clay Relight, 2:Depth, 3:Normals, 4:Roughness
+  uniform int uViewMode;        // 0:Beauty RT, 1:Clay Relight, 2:Depth, 3:Normals, 4:Roughness, 5:3D Mesh
+  uniform float uIsBgLayer;     // 0 = Hero LDI Layer 1, 1 = Background Disocclusion Fill Layer 2
   uniform float uSplitOn;
   uniform float uSplitX;
   uniform vec2 uResolution;
@@ -475,35 +476,18 @@ export const CINEMA_FRAGMENT_SHADER = /* glsl */`
   }
 
   void main() {
-    // Background-snap on stretched depth-cliff skirts during sideways parallax:
-    // keeps silhouettes 100% watertight with zero foreground texture smearing!
-    vec2 sUv = vUv;
-    float rawDepth = texture2D(uDepthTex, sUv).r;
-    float geomZ = max(-vWorldPos.z, 0.05);
-    if (abs(geomZ - rawDepth) > 0.045 * rawDepth) {
-      vec2 tx = 4.0 / max(uMapSize, vec2(64.0));
-      float bestD = rawDepth;
-      vec2 bestUv = sUv;
-      vec2 u1 = clamp(vUv + vec2(tx.x, 0.0), vec2(0.001), vec2(0.999));
-      vec2 u2 = clamp(vUv - vec2(tx.x, 0.0), vec2(0.001), vec2(0.999));
-      vec2 u3 = clamp(vUv + vec2(0.0, tx.y), vec2(0.001), vec2(0.999));
-      vec2 u4 = clamp(vUv - vec2(0.0, tx.y), vec2(0.001), vec2(0.999));
-      float d1 = texture2D(uDepthTex, u1).r; if (d1 > bestD) { bestD = d1; bestUv = u1; }
-      float d2 = texture2D(uDepthTex, u2).r; if (d2 > bestD) { bestD = d2; bestUv = u2; }
-      float d3 = texture2D(uDepthTex, u3).r; if (d3 > bestD) { bestD = d3; bestUv = u3; }
-      float d4 = texture2D(uDepthTex, u4).r; if (d4 > bestD) { bestD = d4; bestUv = u4; }
-      sUv = bestUv;
-      rawDepth = bestD;
-    }
-
-    vec3 baseSrgb = texture2D(uColorTex, sUv).rgb;
-    vec3 N = normalize(sampleNorm(sUv, vNorm));
-    float roughTex = texture2D(uRoughTex, sUv).r;
+    vec3 baseSrgb = texture2D(uColorTex, vUv).rgb;
+    vec3 N = normalize(sampleNorm(vUv, vNorm));
+    float roughTex = texture2D(uRoughTex, vUv).r;
     float rough = clamp(roughTex + uRoughBias, 0.025, 0.98);
+    float rawDepth = uIsBgLayer > 0.5 ? max(-vWorldPos.z, 0.1) : texture2D(uDepthTex, vUv).r;
 
     // Buffer Inspector modes (Depth / Normals / Roughness)
     if (uViewMode == 2) {
-      float dn = clamp((rawDepth - uZMin) / max(uZMax - uZMin, 0.1), 0.0, 1.0);
+      // Log-normalized depth visualization so both near furniture (1-5m) and deep corridors (6-24m) read crisply
+      float lnMin = log(max(uZMin, 0.2));
+      float lnMax = log(max(uZMax, uZMin + 0.5));
+      float dn = clamp((log(max(rawDepth, 0.2)) - lnMin) / max(lnMax - lnMin, 0.05), 0.0, 1.0);
       gl_FragColor = vec4(srgbToLinear(depthPalette(1.0 - dn)), vViewDepth);
       return;
     }
@@ -516,7 +500,8 @@ export const CINEMA_FRAGMENT_SHADER = /* glsl */`
       return;
     }
 
-    vec3 albedo = uViewMode == 1 ? vec3(0.56) : srgbToLinear(baseSrgb);
+    bool isClay = (uViewMode == 1 || uViewMode == 5);
+    vec3 albedo = isClay ? vec3(0.54) : srgbToLinear(baseSrgb);
     float screenX = gl_FragCoord.x / max(uResolution.x, 1.0);
 
     // Live A/B Split Wipe: Left of divider shows raw unlit original camera plate!
@@ -531,10 +516,10 @@ export const CINEMA_FRAGMENT_SHADER = /* glsl */`
     float jit2 = ign(gl_FragCoord.xy + vec2(23.1, 41.7));
 
     // Heuristic metallic boost for very low roughness specular gold/chrome surfaces
-    float metalHint = smoothstep(0.14, 0.05, roughTex) * smoothstep(0.08, 0.45, rtLuma(albedo)) * (uViewMode == 1 ? 0.0 : 0.72);
+    float metalHint = smoothstep(0.16, 0.05, roughTex) * smoothstep(0.08, 0.45, rtLuma(albedo)) * (isClay ? 0.0 : 0.72);
     // Preserve authentic self-emission from glowing embers, fairy lights, neon visors & banker lamps
     float origLuma = rtLuma(albedo);
-    vec3 selfEmit = uViewMode == 1 ? vec3(0.0) : albedo * (smoothstep(0.72, 0.98, origLuma) * 1.45);
+    vec3 selfEmit = isClay ? vec3(0.0) : albedo * (smoothstep(0.74, 0.98, origLuma) * 1.25);
 
     // 1. Ray-Traced Ambient Occlusion & Multi-Bounce Global Illumination
     float rtao;
@@ -582,6 +567,17 @@ export const CINEMA_FRAGMENT_SHADER = /* glsl */`
 
     // 4. Volumetric Cinema Haze & Gobo God-Rays
     col += traceVolumetricShafts(cameraPosition, vWorldPos, jit);
+
+    // 5. 3D Mesh Topological World-Space Grid Overlay (View Mode 5)
+    if (uViewMode == 5) {
+      vec3 gCoord = vWorldPos * 1.8;
+      vec3 gDeriv = max(fwidth(gCoord), vec3(0.0005));
+      vec3 gDist = abs(fract(gCoord - 0.5) - 0.5) / gDeriv;
+      float gridLine = 1.0 - min(min(gDist.x, gDist.y), min(gDist.z, 1.0));
+      float zContour = 1.0 - min(abs(fract(-vWorldPos.z * 1.1 - 0.5) - 0.5) / max(fwidth(-vWorldPos.z * 1.1), 0.0005), 1.0);
+      vec3 wireCol = mix(vec3(0.15, 0.78, 1.0), vec3(0.98, 0.64, 0.18), smoothstep(1.3, 7.5, -vWorldPos.z));
+      col = mix(col * 0.34, wireCol * 1.12, clamp(gridLine * 0.45 + zContour * 0.72, 0.0, 0.92));
+    }
 
     // Write Linear HDR RGB + exact view-space metric depth in .a for downstream optical DoF!
     gl_FragColor = vec4(max(col, 0.0), vViewDepth);

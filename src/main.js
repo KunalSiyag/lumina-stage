@@ -38,6 +38,7 @@ const state = {
   cleanHud: false,
   inspectorOpen: true,
   pickFocusMode: false,
+  parallaxSway: true,
 
   // Ray tracing & stage lighting
   rtEnabled: true,
@@ -129,9 +130,20 @@ const post = createCinemaPost(
 
 let stageMesh = null;
 let stageMaterial = null;
+let bgStageMesh = null;
+let bgStageMaterial = null;
+let dustPoints = null;
+let dustMaterial = null;
 let currentStage = null;
 const raycaster = new THREE.Raycaster();
 const keysHeld = new Set();
+let swayUserInteracting = false;
+let swayPhase = 0;
+orbit.addEventListener('start', () => {
+  swayUserInteracting = true;
+  if (state.parallaxSway) { state.parallaxSway = false; $('btn-sway')?.classList.remove('active'); }
+});
+orbit.addEventListener('end', () => { swayUserInteracting = false; });
 
 // ---- Helper: Vector <-> Yaw/Pitch (degrees) ----
 function dirToYawPitch(v) {
@@ -285,9 +297,9 @@ function applyRig(rigId, silent = false) {
   if (!rig) return;
   state.currentRigId = rigId;
 
-  const b = currentStage?.bounds || { zMed: 5.0, sceneScale: 5.0 };
+  const b = currentStage?.bounds || { heroPivot: 4.0, zMed: 5.0, sceneScale: 4.5 };
   const S = b.sceneScale;
-  const zC = -b.zMed;
+  const zC = -(b.heroPivot || Math.min(b.zMed, 4.5));
 
   clearLightGizmos();
   state.lights = rig.lights.map((cfg, i) => {
@@ -339,14 +351,14 @@ function applyRig(rigId, silent = false) {
   if (!silent) showToast(`Rig applied: ${rig.name}`);
 }
 
-// ---- Build / Replace Stage Mesh & Uniforms ----
-function createStageUniforms(stage) {
+// ---- Build / Replace 2-Layer LDI Stage Mesh, Volumetric 3D Dust & Uniforms ----
+function createStageUniforms(stage, isBg = false) {
   const zArr = (n) => Array.from({ length: n }, () => new THREE.Vector3());
   return {
-    uColorTex: { value: stage.textures.colorTex },
+    uColorTex: { value: isBg ? stage.textures.bgColorTex : stage.textures.colorTex },
     uDepthTex: { value: stage.textures.depthTex },
-    uNormTex: { value: stage.textures.normTex },
-    uRoughTex: { value: stage.textures.roughTex },
+    uNormTex: { value: isBg ? stage.textures.bgNormTex : stage.textures.normTex },
+    uRoughTex: { value: isBg ? stage.textures.bgRoughTex : stage.textures.roughTex },
     uMapSize: { value: new THREE.Vector2(stage.dims.w, stage.dims.h) },
     uFocalPx: { value: stage.dims.focalPx },
     uSceneScale: { value: stage.bounds.sceneScale },
@@ -373,11 +385,87 @@ function createStageUniforms(stage) {
     uVolumetric: { value: state.volumetric },
 
     uViewMode: { value: state.viewMode },
+    uIsBgLayer: { value: isBg ? 1.0 : 0.0 },
     uSplitOn: { value: 0.0 },
     uSplitX: { value: state.splitX },
     uResolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
     uTime: { value: 0.0 },
   };
+}
+
+// Subtle depth-tested 3D floating cinema dust motes inside the room volume
+function createCinemaDust(bounds) {
+  const count = 220;
+  const pos = new Float32Array(count * 3);
+  const seed = new Float32Array(count * 3);
+  const zMinD = Math.max(1.2, bounds.zNear * 1.05);
+  const zMaxD = Math.min(bounds.zFar * 0.72, 9.5);
+  for (let i = 0; i < count; i++) {
+    const z = zMinD + Math.random() * Math.max(2.0, zMaxD - zMinD);
+    const spreadX = z * 0.65;
+    const spreadY = z * 0.38;
+    pos[i * 3] = (Math.random() * 2 - 1) * spreadX;
+    pos[i * 3 + 1] = (Math.random() * 2 - 1) * spreadY;
+    pos[i * 3 + 2] = -z;
+    seed[i * 3] = Math.random() * 6.283;
+    seed[i * 3 + 1] = 0.5 + Math.random() * 1.4;
+    seed[i * 3 + 2] = 0.4 + Math.random() * 0.9;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 3));
+
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthTest: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uTime: { value: 0 },
+      uTint: { value: new THREE.Vector3(1.0, 0.88, 0.70) },
+      uStrength: { value: 0.5 },
+      uSplitOn: { value: 0.0 },
+      uSplitX: { value: 0.5 },
+      uResolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
+    },
+    vertexShader: /* glsl */`
+      attribute vec3 aSeed;
+      uniform float uTime;
+      varying float vAlpha;
+      varying float vDepth;
+      void main() {
+        vec3 p = position;
+        p.x += sin(uTime * 0.35 * aSeed.y + aSeed.x) * 0.14;
+        p.y += cos(uTime * 0.28 * aSeed.y + aSeed.x * 1.7) * 0.11 + mod(uTime * 0.04 * aSeed.y, 0.6) - 0.3;
+        p.z += sin(uTime * 0.22 + aSeed.x * 2.3) * 0.10;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        vDepth = max(-mv.z, 0.2);
+        vAlpha = (0.35 + 0.65 * sin(uTime * 1.2 * aSeed.y + aSeed.x * 3.0) * 0.5 + 0.5) * aSeed.z;
+        gl_PointSize = clamp((16.0 / vDepth) * aSeed.z, 1.5, 8.5);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: /* glsl */`
+      precision highp float;
+      uniform vec3 uTint;
+      uniform float uStrength;
+      uniform float uSplitOn;
+      uniform float uSplitX;
+      uniform vec2 uResolution;
+      varying float vAlpha;
+      varying float vDepth;
+      void main() {
+        if (uSplitOn > 0.5 && (gl_FragCoord.x / max(uResolution.x, 1.0)) < uSplitX) discard;
+        vec2 c = gl_PointCoord - 0.5;
+        float r2 = dot(c, c);
+        if (r2 > 0.25) discard;
+        float soft = exp(-r2 * 18.0);
+        vec3 col = uTint * (soft * vAlpha * uStrength * 0.38);
+        gl_FragColor = vec4(col, vDepth);
+      }
+    `,
+  });
+  return { points: new THREE.Points(geo, mat), mat };
 }
 
 function disposeCurrentStage() {
@@ -388,6 +476,20 @@ function disposeCurrentStage() {
     stageMesh = null;
     stageMaterial = null;
   }
+  if (bgStageMesh) {
+    stageScene.remove(bgStageMesh);
+    bgStageMesh.geometry.dispose();
+    bgStageMesh.material.dispose();
+    bgStageMesh = null;
+    bgStageMaterial = null;
+  }
+  if (dustPoints) {
+    stageScene.remove(dustPoints);
+    dustPoints.geometry.dispose();
+    dustMaterial.dispose();
+    dustPoints = null;
+    dustMaterial = null;
+  }
   if (currentStage) {
     Object.values(currentStage.textures).forEach((t) => t?.dispose?.());
     currentStage = null;
@@ -395,34 +497,35 @@ function disposeCurrentStage() {
 }
 
 function resetCameraToStage() {
-  const b = currentStage?.bounds || { zNear: 2.0, zMed: 5.0, zFar: 12.0, sceneScale: 5.0 };
-  const baseFov = currentStage?.dims?.vfovDeg || 39;
+  const b = currentStage?.bounds || { zNear: 1.4, zHero: 3.6, heroPivot: 3.8, zMed: 5.0, zFar: 16.0, sceneScale: 4.5 };
+  // Apply ~14% VFX virtual-production overscan so wide 3D crane/dolly moves stay 100% edge-to-edge full frame!
+  const baseFov = Math.max(30, (currentStage?.dims?.vfovDeg || 45) * 0.85);
   state.targetFov = baseFov;
   camera.fov = baseFov;
   camera.updateProjectionMatrix();
 
-  // Select closest prime lens label
   let closest = PRIME_LENSES[1];
   for (const l of PRIME_LENSES) {
     if (Math.abs(l.fov - baseFov) < Math.abs(closest.fov - baseFov)) closest = l;
   }
   state.lensId = closest.id;
 
+  const pivotZ = b.heroPivot || Math.min(b.zMed, 4.4);
   camera.position.set(0, 0, 0.01);
-  orbit.target.set(0, 0, -b.zMed);
-  orbit.minDistance = Math.max(0.6, b.zMed * 0.42);
-  orbit.maxDistance = b.zMed * 1.55;
-  orbit.minAzimuthAngle = -0.46;
-  orbit.maxAzimuthAngle = 0.46;
-  orbit.minPolarAngle = Math.PI * 0.34;
-  orbit.maxPolarAngle = Math.PI * 0.68;
+  orbit.target.set(0, 0, -pivotZ);
+  orbit.minDistance = Math.max(0.65, pivotZ * 0.24);
+  orbit.maxDistance = pivotZ * 1.45;
+  orbit.minAzimuthAngle = -0.60;
+  orbit.maxAzimuthAngle = 0.60;
+  orbit.minPolarAngle = Math.PI * 0.30;
+  orbit.maxPolarAngle = Math.PI * 0.70;
   orbit.update();
+  swayPhase = 0;
 
-  // Calibrate focus distance slider to set depth bounds
   const slFocus = $('sl-focus');
   slFocus.min = Math.max(0.5, b.zNear * 0.7).toFixed(1);
   slFocus.max = Math.min(30, b.zFar * 1.15).toFixed(1);
-  state.focusDist = b.zMed * 0.94;
+  state.focusDist = b.zHero || pivotZ;
   state.targetFocusDist = state.focusDist;
 
   syncLensUI();
@@ -436,14 +539,33 @@ async function mountStageMaps({ colorImg, depthImg, normalsImg, roughnessImg, me
   currentStage = stage;
   state.currentSetMeta = meta;
 
+  // Layer 1: High-resolution silhouette-trimmed hero 3D mesh
   stageMaterial = new THREE.ShaderMaterial({
     vertexShader: CINEMA_VERTEX_SHADER,
     fragmentShader: CINEMA_FRAGMENT_SHADER,
-    uniforms: createStageUniforms(stage),
+    uniforms: createStageUniforms(stage, false),
     side: THREE.DoubleSide,
   });
   stageMesh = new THREE.Mesh(stage.geometry, stageMaterial);
   stageScene.add(stageMesh);
+
+  // Layer 2: Depth-dilated background disocclusion fill mesh (seals parallax reveal with zero cracks!)
+  if (stage.bgGeometry) {
+    bgStageMaterial = new THREE.ShaderMaterial({
+      vertexShader: CINEMA_VERTEX_SHADER,
+      fragmentShader: CINEMA_FRAGMENT_SHADER,
+      uniforms: createStageUniforms(stage, true),
+      side: THREE.DoubleSide,
+    });
+    bgStageMesh = new THREE.Mesh(stage.bgGeometry, bgStageMaterial);
+    stageScene.add(bgStageMesh);
+  }
+
+  // Real 3D depth-tested floating atmospheric dust motes
+  const dust = createCinemaDust(stage.bounds);
+  dustPoints = dust.points;
+  dustMaterial = dust.mat;
+  stageScene.add(dustPoints);
 
   state.keyframes = [];
   state.playingDolly = false;
@@ -477,11 +599,10 @@ async function loadSetById(setId) {
   }
 }
 
-// ---- Sync Uniforms Before Each Render ----
-function syncShaderUniforms(timeSec) {
-  if (!stageMaterial) return;
-  const u = stageMaterial.uniforms;
-  const S = currentStage?.bounds?.sceneScale || 5.0;
+// ---- Sync Uniforms Before Each Render (Layer 1 + Layer 2 + 3D Dust) ----
+function applyUniformsToMaterial(mat, timeSec) {
+  const u = mat.uniforms;
+  const S = currentStage?.bounds?.sceneScale || 4.5;
 
   u.uLightCount.value = Math.min(state.lights.length, MAX_LIGHTS);
   for (let i = 0; i < MAX_LIGHTS; i++) {
@@ -510,13 +631,29 @@ function syncShaderUniforms(timeSec) {
   u.uSoftShadow.value = state.softShadow;
   u.uVolumetric.value = state.volumetric;
   u.uViewMode.value = state.viewMode;
-  u.uSplitOn.value = state.splitOn && state.viewMode < 2 ? 1.0 : 0.0;
+  u.uSplitOn.value = state.splitOn && (state.viewMode < 2 || state.viewMode === 5) ? 1.0 : 0.0;
   u.uSplitX.value = state.splitX;
-  u.uResolution.value.set(
-    canvas.width,
-    canvas.height
-  );
+  u.uResolution.value.set(canvas.width, canvas.height);
   u.uTime.value = timeSec;
+}
+
+function syncShaderUniforms(timeSec) {
+  if (stageMaterial) applyUniformsToMaterial(stageMaterial, timeSec);
+  if (bgStageMaterial) applyUniformsToMaterial(bgStageMaterial, timeSec);
+  if (dustPoints && dustMaterial) {
+    const showDust = state.viewMode === 0 && state.rtEnabled && state.volumetric > 0.08;
+    dustPoints.visible = showDust;
+    if (showDust) {
+      const k = state.lights[0];
+      const [r, g, b] = k ? getLightRgb01(k) : [1.0, 0.9, 0.75];
+      dustMaterial.uniforms.uTime.value = timeSec;
+      dustMaterial.uniforms.uTint.value.set(0.35 + r * 0.75, 0.35 + g * 0.75, 0.35 + b * 0.75);
+      dustMaterial.uniforms.uStrength.value = state.volumetric;
+      dustMaterial.uniforms.uSplitOn.value = state.splitOn ? 1.0 : 0.0;
+      dustMaterial.uniforms.uSplitX.value = state.splitX;
+      dustMaterial.uniforms.uResolution.value.set(canvas.width, canvas.height);
+    }
+  }
 }
 
 // ---- Render One Complete Frame ----
@@ -524,15 +661,16 @@ function renderFrame(timeSec) {
   if (stageMaterial) syncShaderUniforms(timeSec);
 
   const lensObj = PRIME_LENSES.find((l) => l.id === state.lensId) || PRIME_LENSES[1];
-  const isDiagnostic = state.viewMode >= 2;
+  const isDiagnostic = state.viewMode >= 2 && state.viewMode <= 4;
 
+  const isMeshMode = state.viewMode === 5;
   post.render(stageScene, camera, {
     focusDist: state.focusDist,
-    aperture: isDiagnostic ? 0 : state.aperture * lensObj.dofMul,
-    exposure: isDiagnostic ? 1.0 : state.exposure,
-    bloom: isDiagnostic ? 0 : state.bloom,
-    anamorphic: isDiagnostic ? 0 : state.anamorphic,
-    lut: isDiagnostic ? 0 : state.lut,
+    aperture: (isDiagnostic || isMeshMode) ? 0 : state.aperture * lensObj.dofMul,
+    exposure: isDiagnostic ? 1.0 : (isMeshMode ? 1.05 : state.exposure),
+    bloom: isDiagnostic ? 0 : (isMeshMode ? 0.16 : state.bloom),
+    anamorphic: (isDiagnostic || isMeshMode) ? 0 : state.anamorphic,
+    lut: (isDiagnostic || isMeshMode) ? 0 : state.lut,
     grain: isDiagnostic ? 0 : state.grain,
     vignette: isDiagnostic ? 0 : state.vignette,
     letterbox: state.scopeOn,
@@ -599,15 +737,15 @@ function renderKeyframeStrip() {
 }
 
 function buildDollyPath() {
-  const b = currentStage?.bounds || { zMed: 5.0, sceneScale: 5.0 };
-  const S = b.sceneScale;
+  const b = currentStage?.bounds || { heroPivot: 3.8, zMed: 5.0, sceneScale: 4.5 };
+  const pZ = b.heroPivot || 3.8;
   let pts = state.keyframes;
   if (pts.length < 2) {
-    // Synthesize a tasteful cinema crane + push-in demo move when user hits Play directly
+    // Dramatic 3D Steadicam crane & fly-in swoop showcasing true foreground-to-background depth parallax
     pts = [
-      { pos: new THREE.Vector3(-S * 0.16, S * 0.04, 0.08), target: new THREE.Vector3(0, 0, -b.zMed), fov: 39, focusDist: b.zMed * 0.85, aperture: 0.25 },
-      { pos: new THREE.Vector3(0.0, -S * 0.02, -S * 0.12), target: new THREE.Vector3(0, 0, -b.zMed), fov: 35, focusDist: b.zMed * 0.96, aperture: 0.42 },
-      { pos: new THREE.Vector3(S * 0.16, S * 0.05, 0.06), target: new THREE.Vector3(0, 0, -b.zMed), fov: 39, focusDist: b.zMed * 0.90, aperture: 0.28 },
+      { pos: new THREE.Vector3(-0.72, 0.16, 0.10), target: new THREE.Vector3(0, -0.05, -pZ), fov: 45, focusDist: pZ * 0.85, aperture: 0.28 },
+      { pos: new THREE.Vector3(0.0, -0.06, -0.82), target: new THREE.Vector3(0, -0.05, -pZ), fov: 42, focusDist: pZ * 0.96, aperture: 0.44 },
+      { pos: new THREE.Vector3(0.72, 0.18, 0.08), target: new THREE.Vector3(0, -0.05, -pZ), fov: 45, focusDist: pZ * 0.90, aperture: 0.30 },
     ];
   }
   const posCurve = new THREE.CatmullRomCurve3(pts.map((k) => k.pos.clone()));
@@ -713,20 +851,13 @@ function updateCameraSlate() {
   $('slate-meta').textContent = `${lens} · ${apertureToFStop(state.aperture)} · FOCUS ${state.focusDist.toFixed(1)}m · ${lut.toUpperCase()} · ${rtLabel}`;
 }
 
-const SHORT_SET_NAMES = {
-  'winter-chalet': 'Winter Chalet',
-  'brutalist-gallery': 'Gallery',
-  'noir-office': 'Noir Office',
-  'neon-atelier': 'Cyber Atelier',
-};
-
 function updateSetPillsUI() {
   const wrap = $('set-pills');
   wrap.innerHTML = '';
   state.sets.forEach((s, idx) => {
     const btn = document.createElement('button');
     btn.className = `set-pill ${s.id === state.currentSetId ? 'active' : ''}`;
-    btn.textContent = SHORT_SET_NAMES[s.id] || s.name;
+    btn.textContent = s.shortName || s.name;
     btn.title = `${s.name} — ${s.description || ''} (Key ${idx + 1})`;
     btn.onclick = () => loadSetById(s.id);
     wrap.appendChild(btn);
@@ -1166,6 +1297,11 @@ function initStaticControls() {
     $('btn-pick-focus').classList.toggle('active', state.pickFocusMode);
     if (state.pickFocusMode) showToast('Click any surface to rack focus');
   };
+  $('btn-sway').onclick = () => {
+    state.parallaxSway = !state.parallaxSway;
+    $('btn-sway').classList.toggle('active', state.parallaxSway);
+    if (state.parallaxSway) showToast('3D Steadicam parallax active');
+  };
   $('btn-reset-cam').onclick = resetCameraToStage;
 
   $('btn-add-kf').onclick = captureKeyframe;
@@ -1213,7 +1349,8 @@ function initStaticControls() {
 
     if (e.shiftKey || state.pickFocusMode) {
       if (!stageMesh) return;
-      const hits = raycaster.intersectObject(stageMesh, false);
+      const targets = bgStageMesh ? [stageMesh, bgStageMesh] : [stageMesh];
+      const hits = raycaster.intersectObjects(targets, false);
       if (hits.length > 0) {
         const viewPt = hits[0].point.clone().applyMatrix4(camera.matrixWorldInverse);
         const depthM = Math.max(0.4, -viewPt.z);
@@ -1311,6 +1448,7 @@ function initStaticControls() {
     else if (k === 'b') setSplit(!state.splitOn);
     else if (k === 'c') setScope(!state.scopeOn);
     else if (k === 'r') resetCameraToStage();
+    else if (k === 'p') $('btn-sway').click();
     else if (k === 'f') $('btn-pick-focus').click();
     else if (k === ' ') { e.preventDefault(); toggleDollyPlayback(); }
     else if (k >= '1' && k <= '9') {
@@ -1436,7 +1574,7 @@ function initStaticControls() {
 
 // ---- State Setters (shared by UI + automation API) ----
 function setViewMode(mode) {
-  state.viewMode = Math.max(0, Math.min(4, mode));
+  state.viewMode = Math.max(0, Math.min(5, mode));
   document.querySelectorAll('#buffer-seg button').forEach((b) => {
     b.classList.toggle('active', Number(b.dataset.view) === state.viewMode);
   });
@@ -1522,6 +1660,15 @@ function animate(now) {
 
   if (state.playingDolly) {
     stepDolly(dt);
+  } else if (state.parallaxSway && !swayUserInteracting && keysHeld.size === 0 && currentStage) {
+    swayPhase += dt * 0.58;
+    const pivotZ = currentStage.bounds.heroPivot || 3.8;
+    const tx = Math.sin(swayPhase) * 0.34;
+    const ty = Math.sin(swayPhase * 1.45) * 0.10;
+    const tz = -0.18 + Math.cos(swayPhase * 0.72) * 0.22;
+    camera.position.lerp(new THREE.Vector3(tx, ty, tz), Math.min(1, dt * 3.5));
+    orbit.target.lerp(new THREE.Vector3(0, 0, -pivotZ), Math.min(1, dt * 3.5));
+    orbit.update();
   } else {
     orbit.update();
   }
@@ -1545,6 +1692,10 @@ window.__stage = {
   get state() { return state; },
   pauseLoop(p = true) {
     loopPaused = Boolean(p);
+  },
+  setSway(on) {
+    state.parallaxSway = Boolean(on);
+    $('btn-sway')?.classList.toggle('active', state.parallaxSway);
   },
   async loadSet(id) {
     await loadSetById(id);

@@ -1,72 +1,99 @@
 {
   "sets": [
     {
-      "id": "winter-chalet",
-      "name": "Nordic Winter Chalet",
-      "description": "Factory Xmas A-frame cabin, river-stone hearth & fairy-lit pine tree",
+      "id": "alpine-chalet",
+      "name": "Alpine Christmas Chalet",
+      "shortName": "Alpine Chalet",
+      "description": "Grand Nordic timber-and-stone Christmas chalet, hearth fire, Douglas fir & alpine peaks",
       "defaultRig": "xmas",
+      "depthMode": "rgb24",
       "files": {
         "color": "color.jpg",
         "depth": "depth.png",
         "normals": "normals.png",
         "roughness": "roughness.png"
       },
-      "zMin": 2.664,
-      "zMax": 28.1095,
-      "fov": 39.76,
-      "width": 1152,
-      "height": 648
+      "zMin": 1.8,
+      "zMax": 11.5,
+      "fov": 46.0,
+      "width": 1280,
+      "height": 720
     },
     {
-      "id": "brutalist-gallery",
-      "name": "Brutalist Gallery",
-      "description": "Board-formed concrete colonnade, mirror reflection pool & gold sculpture",
+      "id": "venetian-palazzo",
+      "name": "Venetian Mirror Colonnade",
+      "shortName": "Mirror Hall",
+      "description": "Fluted travertine columns, mirror-still black granite pool & brass armillary monument",
       "defaultRig": "moonlit",
+      "depthMode": "rgb24",
       "files": {
         "color": "color.jpg",
         "depth": "depth.png",
         "normals": "normals.png",
         "roughness": "roughness.png"
       },
-      "zMin": 3.8836,
-      "zMax": 11.908,
-      "fov": 41.11,
-      "width": 1152,
-      "height": 648
+      "zMin": 1.85,
+      "zMax": 13.0,
+      "fov": 46.0,
+      "width": 1280,
+      "height": 720
     },
     {
-      "id": "noir-office",
-      "name": "1948 Noir Office",
-      "description": "Mahogany detective desk, Venetian blinds, walnut bookcase & parquet",
+      "id": "noir-detective",
+      "name": "1948 Noir Detective Study",
+      "shortName": "Noir Study",
+      "description": "Mahogany desk, emerald banker's lamp, trench coat, Venetian blinds & rainy 1940s skyline",
       "defaultRig": "noir",
+      "depthMode": "rgb24",
       "files": {
         "color": "color.jpg",
         "depth": "depth.png",
         "normals": "normals.png",
         "roughness": "roughness.png"
       },
-      "zMin": 2.727,
-      "zMax": 7.879,
-      "fov": 36.18,
-      "width": 1152,
-      "height": 648
+      "zMin": 1.75,
+      "zMax": 9.5,
+      "fov": 44.0,
+      "width": 1280,
+      "height": 720
     },
     {
-      "id": "neon-atelier",
+      "id": "cyber-foundry",
       "name": "Factory Cyber Atelier",
-      "description": "Obsidian-and-copper Droid bust on wet poured-epoxy studio soundstage",
+      "shortName": "Cyber Atelier",
+      "description": "Obsidian, titanium & copper Droid bust, optical bench & mirror-smooth epoxy lab floor",
       "defaultRig": "cyber",
+      "depthMode": "rgb24",
       "files": {
         "color": "color.jpg",
         "depth": "depth.png",
         "normals": "normals.png",
         "roughness": "roughness.png"
       },
-      "zMin": 3.616,
-      "zMax": 8.7091,
-      "fov": 35.12,
-      "width": 1152,
-      "height": 648
+      "zMin": 1.75,
+      "zMax": 11.5,
+      "fov": 45.0,
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": "kyoto-pavilion",
+      "name": "Kyoto Cedar Pavilion",
+      "shortName": "Kyoto Pavilion",
+      "description": "Hinoki pillars, black-lacquer tea table, rain-wet basalt veranda, koi pond & maple garden",
+      "defaultRig": "golden",
+      "depthMode": "rgb24",
+      "files": {
+        "color": "color.jpg",
+        "depth": "depth.png",
+        "normals": "normals.png",
+        "roughness": "roughness.png"
+      },
+      "zMin": 1.8,
+      "zMax": 12.0,
+      "fov": 46.0,
+      "width": 1280,
+      "height": 720
     }
   ]
 }
