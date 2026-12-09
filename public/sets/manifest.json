@@ -1,0 +1,72 @@
+{
+  "sets": [
+    {
+      "id": "winter-chalet",
+      "name": "Nordic Winter Chalet",
+      "description": "Factory Xmas A-frame cabin, river-stone hearth & fairy-lit pine tree",
+      "defaultRig": "xmas",
+      "files": {
+        "color": "color.jpg",
+        "depth": "depth.png",
+        "normals": "normals.png",
+        "roughness": "roughness.png"
+      },
+      "zMin": 2.664,
+      "zMax": 28.1095,
+      "fov": 39.76,
+      "width": 1152,
+      "height": 648
+    },
+    {
+      "id": "brutalist-gallery",
+      "name": "Brutalist Gallery",
+      "description": "Board-formed concrete colonnade, mirror reflection pool & gold sculpture",
+      "defaultRig": "moonlit",
+      "files": {
+        "color": "color.jpg",
+        "depth": "depth.png",
+        "normals": "normals.png",
+        "roughness": "roughness.png"
+      },
+      "zMin": 3.8836,
+      "zMax": 11.908,
+      "fov": 41.11,
+      "width": 1152,
+      "height": 648
+    },
+    {
+      "id": "noir-office",
+      "name": "1948 Noir Office",
+      "description": "Mahogany detective desk, Venetian blinds, walnut bookcase & parquet",
+      "defaultRig": "noir",
+      "files": {
+        "color": "color.jpg",
+        "depth": "depth.png",
+        "normals": "normals.png",
+        "roughness": "roughness.png"
+      },
+      "zMin": 2.727,
+      "zMax": 7.879,
+      "fov": 36.18,
+      "width": 1152,
+      "height": 648
+    },
+    {
+      "id": "neon-atelier",
+      "name": "Factory Cyber Atelier",
+      "description": "Obsidian-and-copper Droid bust on wet poured-epoxy studio soundstage",
+      "defaultRig": "cyber",
+      "files": {
+        "color": "color.jpg",
+        "depth": "depth.png",
+        "normals": "normals.png",
+        "roughness": "roughness.png"
+      },
+      "zMin": 3.616,
+      "zMax": 8.7091,
+      "fov": 35.12,
+      "width": 1152,
+      "height": 648
+    }
+  ]
+}

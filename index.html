@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LuminaStage — Virtual Cinema Relighting &amp; Camera Stage</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f5a524' stroke-width='2'%3E%3Ccircle cx='12' cy='12' r='9.5' fill='%230b0d11'/%3E%3Cpath d='M12 2.5L15.5 9.5M20.2 7.2L12.8 10.5M20.2 16.8L13.8 13.2M12 21.5L8.5 14.5M3.8 16.8L11.2 13.5M3.8 7.2L10.2 10.8'/%3E%3C/svg%3E" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <div id="stage-wrap">
+        <canvas id="stage-canvas"></canvas>
+
+        <!-- ARRI-style subtle viewfinder corner marks -->
+        <div id="viewfinder-marks" aria-hidden="true">
+          <span class="vf-corner tl"></span>
+          <span class="vf-corner tr"></span>
+          <span class="vf-corner bl"></span>
+          <span class="vf-corner br"></span>
+        </div>
+
+        <!-- Focus reticle flash on click-to-rack-focus -->
+        <div id="focus-reticle" aria-hidden="true">
+          <div class="reticle-ring"></div>
+          <span id="focus-reticle-label">4.2m</span>
+        </div>
+
+        <!-- Interactive A/B Split Wipe Overlay -->
+        <div id="split-overlay" class="hidden">
+          <div id="split-badge-left" class="split-badge">ORIGINAL PLATE</div>
+          <div id="split-badge-right" class="split-badge accent">LUMINA RT</div>
+          <div id="split-handle" title="Drag to compare Original Plate vs Ray-Traced Relight">
+            <div class="split-knob">
+              <span>◀</span><span>▶</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Subtle Loading Banner -->
+        <div id="stage-loader" class="hidden">
+          <div class="loader-spinner"></div>
+          <span id="loader-text">Loading cinema set…</span>
+        </div>
+
+        <!-- Drag & Drop Custom Maps Overlay -->
+        <div id="drop-overlay" class="hidden">
+          <div class="drop-card">
+            <div class="drop-title">Drop Cinema Plate &amp; Maps</div>
+            <div class="drop-sub">Drop RGB color (+ optional depth &amp; normal PNG/JPG) to build a live 3D stage</div>
+          </div>
+        </div>
+
+        <!-- Live Camera Slate (Bottom-Left) -->
+        <div id="camera-slate">
+          <div class="slate-row">
+            <span class="slate-tally" id="slate-tally"></span>
+            <span id="slate-set-name" class="slate-title">NORDIC WINTER CHALET</span>
+            <span class="slate-sep">·</span>
+            <span id="slate-rig-name" class="slate-accent">XMAS HEARTH</span>
+          </div>
+          <div class="slate-meta" id="slate-meta">
+            35mm · f/2.8 · FOCUS 4.5m · KODAK 2383 · RT CINEMA
+          </div>
+        </div>
+      </div>
+
+      <!-- TOP CINEMA TRANSPORT BAR -->
+      <header id="topbar">
+        <div class="tb-group tb-left">
+          <div class="brand" title="LuminaStage — Virtual Cinema Relighting & Camera Stage">
+            <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <circle cx="12" cy="12" r="9.5" />
+              <path d="M12 2.5 L15.5 9.5 M20.2 7.2 L12.8 10.5 M20.2 16.8 L13.8 13.2 M12 21.5 L8.5 14.5 M3.8 16.8 L11.2 13.5 M3.8 7.2 L10.2 10.8" />
+            </svg>
+            <span class="brand-name">LUMINA<span>STAGE</span></span>
+          </div>
+          <div class="tb-divider"></div>
+          <div id="set-pills" class="pill-strip"></div>
+          <button id="btn-open-gemini" class="btn-accent-pill" title="Generate a new 3D set via Google Gemini Nano Banana 3">
+            <span>+</span> AI Set
+          </button>
+        </div>
+
+        <div class="tb-group tb-center">
+          <div id="buffer-seg" class="seg-control" title="Viewport G-Buffer Inspector">
+            <button data-view="0" class="active">Beauty</button>
+            <button data-view="1">Clay</button>
+            <button data-view="2">Depth</button>
+            <button data-view="3">Norm</button>
+            <button data-view="4">Rough</button>
+          </div>
+          <button id="btn-split" class="tb-btn" title="Live A/B Split Wipe (B)">A/B</button>
+          <button id="btn-scope" class="tb-btn" title="2.39:1 CinemaScope Letterbox (C)">2.39:1</button>
+        </div>
+
+        <div class="tb-group tb-right">
+          <button id="btn-gizmos" class="tb-btn active" title="Show/Hide 3D Studio Light Gizmos (G)">Gizmos</button>
+          <button id="btn-hud" class="tb-btn" title="Toggle Clean Cinema View (H)">Clean</button>
+          <div class="tb-divider"></div>
+          <button id="btn-snap-png" class="tb-btn" title="Capture Cinema PNG Still">PNG</button>
+          <button id="btn-export-glb" class="tb-btn" title="Export 3D Set Mesh as GLB">GLB</button>
+          <button id="btn-toggle-inspector" class="tb-btn active" title="Toggle Right Inspector">Panel</button>
+          <div id="fps-badge" class="telemetry-pill">60 FPS</div>
+        </div>
+      </header>
+
+      <!-- RIGHT FLOATING CINEMA INSPECTOR -->
+      <aside id="inspector">
+        <div class="insp-tabs">
+          <button class="insp-tab active" data-tab="lighting">Lighting</button>
+          <button class="insp-tab" data-tab="raytracing">Ray Tracing</button>
+          <button class="insp-tab" data-tab="grade">Grade &amp; LUT</button>
+        </div>
+
+        <!-- TAB 1: LIGHTING RIGS & GOBOS -->
+        <div class="insp-pane active" data-pane="lighting">
+          <div class="sec-head">
+            <span>CURATED STUDIO RIGS</span>
+            <span class="sec-hint">Click to relight</span>
+          </div>
+          <div id="rig-grid" class="rig-grid"></div>
+
+          <div class="sec-head" style="margin-top: 14px">
+            <span>STUDIO LIGHTS (<span id="light-count-label">3</span>/6)</span>
+            <div class="sec-actions">
+              <button id="btn-add-light" class="mini-btn">+ Add</button>
+              <button id="btn-aim-center" class="mini-btn" title="Aim selected light toward stage center">Aim Center</button>
+            </div>
+          </div>
+          <div id="light-list" class="light-list"></div>
+
+          <div id="light-editor" class="light-editor">
+            <div class="editor-head">
+              <span id="sel-light-title">Hearth Key</span>
+              <div class="mode-toggle">
+                <button id="btn-mode-kelvin" class="active">Kelvin</button>
+                <button id="btn-mode-gel">Gel</button>
+                <button id="btn-del-light" class="del-btn" title="Delete selected light">✕</button>
+              </div>
+            </div>
+
+            <div id="kelvin-row" class="ctrl-row">
+              <div class="ctrl-label">
+                <span>Color Temp</span>
+                <span class="mono" id="val-kelvin">2200 K</span>
+              </div>
+              <input id="sl-kelvin" class="kelvin-slider" type="range" min="1800" max="10000" step="50" value="2200" />
+            </div>
+
+            <div id="gel-row" class="ctrl-row hidden">
+              <div class="ctrl-label">
+                <span>Cinema Gel Color</span>
+                <span class="mono" id="val-gel">#ff8a2e</span>
+              </div>
+              <div class="gel-picker-row">
+                <input id="in-gel" type="color" value="#ff8a2e" />
+                <div class="gel-swatches" id="gel-swatches"></div>
+              </div>
+            </div>
+
+            <div class="ctrl-row">
+              <div class="ctrl-label">
+                <span>Intensity</span>
+                <span class="mono" id="val-intensity">3.10</span>
+              </div>
+              <input id="sl-intensity" type="range" min="0" max="6" step="0.05" value="3.1" />
+            </div>
+
+            <div class="ctrl-row">
+              <div class="ctrl-label">
+                <span>Throw Range</span>
+                <span class="mono" id="val-range">1.35×</span>
+              </div>
+              <input id="sl-range" type="range" min="0.4" max="2.6" step="0.05" value="1.35" />
+            </div>
+
+            <div class="ctrl-row">
+              <div class="ctrl-label">
+                <span>Optical Gobo Projection</span>
+              </div>
+              <div id="gobo-grid" class="chip-grid"></div>
+            </div>
+
+            <div class="ctrl-row" id="gobo-scale-row">
+              <div class="ctrl-label">
+                <span>Gobo Gate Scale</span>
+                <span class="mono" id="val-gobo-scale">1.00</span>
+              </div>
+              <input id="sl-gobo-scale" type="range" min="0.4" max="2.5" step="0.05" value="1.0" />
+            </div>
+
+            <div class="ctrl-two">
+              <div class="ctrl-row">
+                <div class="ctrl-label">
+                  <span>Aim Yaw</span>
+                  <span class="mono" id="val-aim-yaw">0°</span>
+                </div>
+                <input id="sl-aim-yaw" type="range" min="-180" max="180" step="2" value="0" />
+              </div>
+              <div class="ctrl-row">
+                <div class="ctrl-label">
+                  <span>Aim Pitch</span>
+                  <span class="mono" id="val-aim-pitch">0°</span>
+                </div>
+                <input id="sl-aim-pitch" type="range" min="-80" max="80" step="2" value="0" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: RAY TRACING & REALISM -->
+        <div class="insp-pane" data-pane="raytracing">
+          <div class="sec-head">
+            <span>WEBGL2 DEPTH-FIELD RAY TRACER</span>
+            <label class="switch">
+              <input id="chk-rt" type="checkbox" checked />
+              <span class="switch-track"></span>
+            </label>
+          </div>
+
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>Ray Marching Preset</span></div>
+            <div id="rt-quality-seg" class="seg-control full">
+              <button data-q="0">Fast</button>
+              <button data-q="1">Studio</button>
+              <button data-q="2" class="active">Cinema</button>
+            </div>
+          </div>
+
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>RTAO Contact Occlusion</span><span class="mono" id="val-rtao">0.68</span></div>
+            <input id="sl-rtao" type="range" min="0" max="1" step="0.02" value="0.68" />
+          </div>
+
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>RTGI Color Bounce</span><span class="mono" id="val-rtgi">0.80</span></div>
+            <input id="sl-rtgi" type="range" min="0" max="1.5" step="0.02" value="0.80" />
+          </div>
+
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>Glossy RT Reflections</span><span class="mono" id="val-rtrefl">0.85</span></div>
+            <input id="sl-rtrefl" type="range" min="0" max="1.2" step="0.02" value="0.85" />
+          </div>
+
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>Per-Pixel Roughness Trim</span><span class="mono" id="val-roughbias">0.00</span></div>
+            <input id="sl-roughbias" type="range" min="-0.35" max="0.45" step="0.01" value="0.0" />
+          </div>
+
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>Soft Shadow Penumbra</span><span class="mono" id="val-softshadow">0.62</span></div>
+            <input id="sl-softshadow" type="range" min="0" max="1" step="0.02" value="0.62" />
+          </div>
+
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>Volumetric Light Shafts</span><span class="mono" id="val-volumetric">0.50</span></div>
+            <input id="sl-volumetric" type="range" min="0" max="1.3" step="0.02" value="0.50" />
+          </div>
+
+          <div class="ctrl-divider"></div>
+
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>Stage Ambient Fill</span><span class="mono" id="val-ambient">0.14</span></div>
+            <input id="sl-ambient" type="range" min="0" max="0.8" step="0.01" value="0.14" />
+          </div>
+
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>Original Plate Blend</span><span class="mono" id="val-plateblend">0.22</span></div>
+            <input id="sl-plateblend" type="range" min="0" max="1" step="0.02" value="0.22" />
+          </div>
+        </div>
+
+        <!-- TAB 3: GRADE & CINEMA OPTICS -->
+        <div class="insp-pane" data-pane="grade">
+          <div class="sec-head"><span>FILM PRINT LUTS</span></div>
+          <div id="lut-grid" class="chip-grid cols-2"></div>
+
+          <div class="ctrl-divider"></div>
+
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>Exposure (EV)</span><span class="mono" id="val-exposure">1.14</span></div>
+            <input id="sl-exposure" type="range" min="0.4" max="2.4" step="0.02" value="1.14" />
+          </div>
+
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>HDR Optical Bloom</span><span class="mono" id="val-bloom">0.52</span></div>
+            <input id="sl-bloom" type="range" min="0" max="1.4" step="0.02" value="0.52" />
+          </div>
+
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>Anamorphic Streak Flare</span><span class="mono" id="val-anamorphic">0.28</span></div>
+            <input id="sl-anamorphic" type="range" min="0" max="1.4" step="0.02" value="0.28" />
+          </div>
+
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>35mm Film Grain</span><span class="mono" id="val-grain">0.10</span></div>
+            <input id="sl-grain" type="range" min="0" max="0.6" step="0.01" value="0.10" />
+          </div>
+
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>Lens Vignette</span><span class="mono" id="val-vignette">0.24</span></div>
+            <input id="sl-vignette" type="range" min="0" max="0.8" step="0.02" value="0.24" />
+          </div>
+        </div>
+      </aside>
+
+      <!-- BOTTOM FLOATING VIRTUAL CAMERA & DOLLY DIRECTOR DOCK -->
+      <footer id="camera-dock">
+        <div class="dock-section">
+          <span class="dock-label">PRIME</span>
+          <div id="lens-strip" class="seg-control compact"></div>
+        </div>
+
+        <div class="dock-divider"></div>
+
+        <div class="dock-section dock-optics">
+          <div class="dock-slider-group">
+            <div class="dock-s-head">
+              <span>APERTURE</span>
+              <span class="mono" id="val-aperture">f/4.0</span>
+            </div>
+            <input id="sl-aperture" type="range" min="0" max="1" step="0.02" value="0.22" />
+          </div>
+
+          <div class="dock-slider-group">
+            <div class="dock-s-head">
+              <span>FOCUS</span>
+              <span class="mono" id="val-focus">4.5m</span>
+            </div>
+            <input id="sl-focus" type="range" min="0.8" max="20" step="0.1" value="4.5" />
+          </div>
+
+          <button id="btn-pick-focus" class="dock-btn" title="Click anywhere on the 3D set to rack focus (F or Shift+Click)">
+            ◎ Focus
+          </button>
+          <button id="btn-reset-cam" class="dock-btn" title="Reset Camera (R)">Reset</button>
+        </div>
+
+        <div class="dock-divider"></div>
+
+        <div class="dock-section dock-director">
+          <span class="dock-label">DOLLY</span>
+          <button id="btn-add-kf" class="dock-btn" title="Capture camera & focus keyframe">+ KF</button>
+          <div id="kf-strip" class="kf-strip"></div>
+          <button id="btn-play-kf" class="dock-btn accent" title="Play smooth dolly crane move (Space)">▶ Play</button>
+          <button id="btn-clear-kf" class="dock-btn icon-only" title="Clear keyframes">✕</button>
+          <div class="dock-divider"></div>
+          <button id="btn-rec-webm" class="dock-btn rec-btn" title="Record live canvas WebM video">● REC</button>
+        </div>
+      </footer>
+
+      <!-- Clean HUD Floating Restore Chip (only visible when Clean View is active) -->
+      <button id="btn-restore-hud" class="hidden">Show Controls (H)</button>
+
+      <!-- DIRECT GOOGLE GEMINI NANO BANANA 3 MODAL -->
+      <div id="gemini-modal" class="modal-backdrop hidden">
+        <div class="modal-card">
+          <div class="modal-head">
+            <div>
+              <h2>Generate 3D Cinema Set</h2>
+              <p class="modal-sub">Direct Google Gemini Nano Banana 3 (<code>v1beta/interactions</code> · Zero fal.ai)</p>
+            </div>
+            <button id="btn-close-gemini" class="modal-close">✕</button>
+          </div>
+
+          <div class="modal-body">
+            <div id="gemini-status-banner" class="status-banner">Checking local Gemini proxy…</div>
+
+            <div class="ctrl-row">
+              <div class="ctrl-label">
+                <span>Google Gemini API Key</span>
+                <span class="sec-hint">Stays in browser / local Vite proxy only</span>
+              </div>
+              <input id="in-gemini-key" type="password" class="text-input" placeholder="AIza... (optional if GEMINI_API_KEY is set on server)" />
+            </div>
+
+            <div class="ctrl-row">
+              <div class="ctrl-label"><span>Set Name</span></div>
+              <input id="in-set-name" type="text" class="text-input" placeholder="e.g. Kyoto Rainy Tea House" />
+            </div>
+
+            <div class="ctrl-row">
+              <div class="ctrl-label"><span>Architectural Scene Prompt</span></div>
+              <textarea id="in-set-prompt" class="text-input" rows="3" placeholder="Wide architectural cinema interior of a cedar-and-stone Kyoto tea house overlooking a misty bamboo courtyard, tatami floor, shoji screens, soft neutral studio light..."></textarea>
+            </div>
+
+            <div class="ctrl-row">
+              <div class="ctrl-label">
+                <span>Or Upload Your Own Reference Plate (Optional)</span>
+                <span class="sec-hint">Skips text-to-image; extracts depth &amp; normals directly</span>
+              </div>
+              <input id="in-upload-plate" type="file" accept="image/*" class="file-input" />
+            </div>
+
+            <div id="gemini-progress" class="progress-box hidden"></div>
+          </div>
+
+          <div class="modal-foot">
+            <button id="btn-cancel-gemini" class="tb-btn">Cancel</button>
+            <button id="btn-run-gemini" class="btn-accent-pill lg">Generate &amp; Load Stage</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Toast Notification -->
+      <div id="toast" class="toast hidden"></div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
