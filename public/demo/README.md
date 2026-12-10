@@ -7,3 +7,22 @@ figurine photo, the mushroom wizard painting, the cobblestone tile, and the mead
 all generated from original prompts.
 
 Contents are listed in `manifest.json`. Do not add third-party assets here.
+
+## Asset notes
+
+- **Sprite strips and turnaround** (`fox-strip-idle.png`, `fox-strip-walk.png`,
+  `fox-turnaround.png`) are tagged `uneven`: the views are not on an equal grid, so they must be
+  sliced by their alpha shapes, never by dividing the width. In the turnaround the first three
+  views sit so close that their bounding boxes touch or overlap by a few pixels while the shapes
+  themselves stay separate. A few stray 1 to 2 pixel specks of alpha exist and must be ignored.
+- **Turnaround directions.** `directions` lists the eight views in sheet order, left to right:
+  S, SE, E, NE, N, NW, W, SW. S is the front view (facing the camera), N is the back view, E
+  faces screen-right, and W faces screen-left.
+- **`tile-cobble.png`** is an opaque 1024 x 1024 texture that wraps on both axes. It was made
+  seamless by shifting the original by half its size, repainting the seams, and keeping the
+  untouched wrap-around pixels. Measured edge-continuity ratios (mean absolute difference between
+  the two opposite edges, divided by the mean absolute difference between neighbouring interior
+  columns or rows) are 0.89 across the left/right edges and 0.75 across the top/bottom edges.
+  A ratio near 1.0 or lower means the wrap is as smooth as the interior.
+- **`scene-meadow-depth.png`** is the depth map for `scene-meadow.png` (same size). It is
+  `gray8`: all three colour channels carry the same 8-bit value, 0 is nearest and 255 is farthest.
