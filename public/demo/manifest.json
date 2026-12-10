@@ -1,0 +1,15 @@
+{
+  "name": "LuminaStage Demo Library",
+  "note": "Original AI-generated demo assets (generated for this project in December 2026). No third-party game, brand, or character IP. These assets let every app flow run without an API key.",
+  "assets": [
+    { "id": "fox-anchor", "file": "fox-anchor.png", "kind": "anchor", "name": "Fox Mechanic - Anchor", "frameCount": 1, "tags": ["character", "side-view", "alpha"] },
+    { "id": "fox-strip-idle", "file": "fox-strip-idle.png", "kind": "strip", "name": "Fox Mechanic - Idle strip (4f)", "frameCount": 4, "layout": "row", "animation": "idle", "tags": ["character", "alpha", "uneven"] },
+    { "id": "fox-strip-walk", "file": "fox-strip-walk.png", "kind": "strip", "name": "Fox Mechanic - Walk strip (4f)", "frameCount": 4, "layout": "row", "animation": "walk", "tags": ["character", "alpha", "uneven"] },
+    { "id": "fox-turnaround", "file": "fox-turnaround.png", "kind": "turnaround", "name": "Fox Mechanic - Turnaround (8 views)", "frameCount": 8, "layout": "row", "tags": ["character", "alpha"] },
+    { "id": "fox-normal", "file": "fox-normal.png", "kind": "normal", "name": "Fox Mechanic - Normal map", "frameCount": 1, "pairsWith": "fox-anchor", "tags": ["normal-map"] },
+    { "id": "tile-cobble", "file": "tile-cobble.png", "kind": "tile", "name": "Mossy Cobblestone (seamless)", "frameCount": 1, "tags": ["tile", "seamless"] },
+    { "id": "photo-knight", "file": "photo-knight.png", "kind": "photo", "name": "Clay Knight (photo, solid bg)", "frameCount": 1, "tags": ["photo", "solid-background"] },
+    { "id": "mushroom-wizard", "file": "mushroom-wizard.png", "kind": "paint", "name": "Mushroom Wizard (painted)", "frameCount": 1, "tags": ["character", "painterly", "pixel-source"] },
+    { "id": "scene-meadow", "file": "scene-meadow.png", "kind": "scene", "name": "Meadow Layers (parallax)", "frameCount": 1, "tags": ["scene", "parallax"] }
+  ]
+}
