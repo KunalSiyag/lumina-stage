@@ -2,16 +2,24 @@
   "name": "LuminaStage Demo Library",
   "note": "Original AI-generated demo assets (generated for this project in December 2026). No third-party game, brand, or character IP. These assets let every app flow run without an API key.",
   "directionConvention": "Compass labels describe the way the character faces on screen: S faces the camera (front view), N faces away from the camera (back view), E faces screen-right, W faces screen-left. An asset's `directions` array lists its views in sheet order, left to right.",
+  "provenance": {
+    "origin": "orchestrator-generated original art",
+    "tool": "Factory session image generation tool",
+    "created": "2026-12",
+    "thirdPartyIP": false,
+    "statement": "Every asset was generated from original prompts for this project and is served locally from this directory. No stock libraries, no hotlinked images, no third-party game, brand, or character IP."
+  },
+  "consumerSlugs": "The per-asset `consumers` arrays use hub route slugs: sprites, relight, arena, tiles, parallax, turnaround, photo, pixel.",
   "assets": [
-    { "id": "fox-anchor", "file": "fox-anchor.png", "kind": "anchor", "name": "Fox Mechanic - Anchor", "width": 702, "height": 768, "frameCount": 1, "tags": ["character", "side-view", "alpha"] },
-    { "id": "fox-strip-idle", "file": "fox-strip-idle.png", "kind": "strip", "name": "Fox Mechanic - Idle strip (4f)", "width": 2048, "height": 683, "frameCount": 4, "layout": "row", "animation": "idle", "tags": ["character", "alpha", "uneven"] },
-    { "id": "fox-strip-walk", "file": "fox-strip-walk.png", "kind": "strip", "name": "Fox Mechanic - Walk strip (4f)", "width": 2048, "height": 683, "frameCount": 4, "layout": "row", "animation": "walk", "tags": ["character", "alpha", "uneven"] },
-    { "id": "fox-turnaround", "file": "fox-turnaround.png", "kind": "turnaround", "name": "Fox Mechanic - Turnaround (8 views)", "width": 2048, "height": 683, "frameCount": 8, "layout": "row", "directions": ["S", "SE", "E", "NE", "N", "NW", "W", "SW"], "tags": ["character", "alpha", "uneven"] },
-    { "id": "fox-normal", "file": "fox-normal.png", "kind": "normal", "name": "Fox Mechanic - Normal map", "width": 702, "height": 768, "frameCount": 1, "pairsWith": "fox-anchor", "tags": ["normal-map"] },
-    { "id": "tile-cobble", "file": "tile-cobble.png", "kind": "tile", "name": "Mossy Cobblestone (seamless)", "width": 1024, "height": 1024, "frameCount": 1, "tileable": true, "tags": ["tile", "seamless", "opaque"] },
-    { "id": "photo-knight", "file": "photo-knight.png", "kind": "photo", "name": "Clay Knight (photo, solid bg)", "width": 1536, "height": 1024, "frameCount": 1, "tags": ["photo", "solid-background"] },
-    { "id": "mushroom-wizard", "file": "mushroom-wizard.png", "kind": "paint", "name": "Mushroom Wizard (painted)", "width": 710, "height": 768, "frameCount": 1, "tags": ["character", "painterly", "pixel-source"] },
-    { "id": "scene-meadow", "file": "scene-meadow.png", "kind": "scene", "name": "Meadow Layers (parallax)", "width": 1672, "height": 941, "frameCount": 1, "depth": "scene-meadow-depth", "tags": ["scene", "parallax"] },
-    { "id": "scene-meadow-depth", "file": "scene-meadow-depth.png", "kind": "depth", "name": "Meadow Layers - Depth map", "width": 1672, "height": 941, "frameCount": 1, "pairsWith": "scene-meadow", "depthMode": "gray8", "zMin": 0, "zMax": 1, "tags": ["depth-map"] }
+    { "id": "fox-anchor", "file": "fox-anchor.png", "kind": "anchor", "name": "Fox Mechanic - Anchor", "width": 702, "height": 768, "frameCount": 1, "consumers": ["sprites", "relight", "arena"], "tags": ["character", "side-view", "alpha"] },
+    { "id": "fox-strip-idle", "file": "fox-strip-idle.png", "kind": "strip", "name": "Fox Mechanic - Idle strip (4f)", "width": 2048, "height": 683, "frameCount": 4, "layout": "row", "animation": "idle", "consumers": ["sprites", "arena"], "tags": ["character", "alpha", "uneven"] },
+    { "id": "fox-strip-walk", "file": "fox-strip-walk.png", "kind": "strip", "name": "Fox Mechanic - Walk strip (4f)", "width": 2048, "height": 683, "frameCount": 4, "layout": "row", "animation": "walk", "consumers": ["sprites", "arena"], "tags": ["character", "alpha", "uneven"] },
+    { "id": "fox-turnaround", "file": "fox-turnaround.png", "kind": "turnaround", "name": "Fox Mechanic - Turnaround (8 views)", "width": 2048, "height": 683, "frameCount": 8, "layout": "row", "directions": ["S", "SE", "E", "NE", "N", "NW", "W", "SW"], "consumers": ["turnaround"], "tags": ["character", "alpha", "uneven"] },
+    { "id": "fox-normal", "file": "fox-normal.png", "kind": "normal", "name": "Fox Mechanic - Normal map", "width": 702, "height": 768, "frameCount": 1, "pairsWith": "fox-anchor", "consumers": ["relight"], "tags": ["normal-map"] },
+    { "id": "tile-cobble", "file": "tile-cobble.png", "kind": "tile", "name": "Mossy Cobblestone (seamless)", "width": 1024, "height": 1024, "frameCount": 1, "tileable": true, "consumers": ["tiles"], "tags": ["tile", "seamless", "opaque"] },
+    { "id": "photo-knight", "file": "photo-knight.png", "kind": "photo", "name": "Clay Knight (photo, solid bg)", "width": 1536, "height": 1024, "frameCount": 1, "consumers": ["photo"], "tags": ["photo", "solid-background"] },
+    { "id": "mushroom-wizard", "file": "mushroom-wizard.png", "kind": "paint", "name": "Mushroom Wizard (painted)", "width": 710, "height": 768, "frameCount": 1, "consumers": ["pixel"], "tags": ["character", "painterly", "pixel-source"] },
+    { "id": "scene-meadow", "file": "scene-meadow.png", "kind": "scene", "name": "Meadow Layers (parallax)", "width": 1672, "height": 941, "frameCount": 1, "depth": "scene-meadow-depth", "consumers": ["parallax"], "tags": ["scene", "parallax"] },
+    { "id": "scene-meadow-depth", "file": "scene-meadow-depth.png", "kind": "depth", "name": "Meadow Layers - Depth map", "width": 1672, "height": 941, "frameCount": 1, "pairsWith": "scene-meadow", "depthMode": "gray8", "zMin": 0, "zMax": 1, "consumers": ["parallax"], "tags": ["depth-map"] }
   ]
 }
