@@ -1,0 +1,23 @@
+import type { ReactElement } from 'react';
+import type { RouteInfo } from '../router';
+import { toolBySlug } from '../tools';
+import { HomePage } from './Home';
+import { NotFoundPage } from './NotFound';
+import { SamplesPage } from './Samples';
+import { ToolPlaceholder } from './ToolPlaceholder';
+
+/** One place that maps a route to its page. A tool's own page replaces its placeholder here. */
+export function pageFor(route: RouteInfo): ReactElement {
+  if (route.name === 'home') return <HomePage />;
+  if (route.name === 'samples') return <SamplesPage />;
+  if (route.name === 'not-found') return <NotFoundPage path={route.path} />;
+  const tool = toolBySlug(route.name);
+  if (!tool) return <NotFoundPage path={route.path} />;
+  return <ToolPlaceholder tool={tool} projectId={route.params.projectId} />;
+}
+
+export function headingFor(route: RouteInfo): string {
+  if (route.name === 'home') return 'Sprite Studio';
+  if (route.name === 'not-found') return 'Page not found';
+  return toolBySlug(route.name)?.heading ?? 'Sprite Studio';
+}

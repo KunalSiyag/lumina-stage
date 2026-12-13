@@ -1,0 +1,35 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { vi } from 'vitest';
+import { resetAutomation } from '../../../src/studio/automation';
+import { useSamples } from '../../../src/studio/samples/samplesStore';
+import { useKeyStore } from '../../../src/studio/state/keyStore';
+import { useTestGeneration } from '../../../src/studio/state/testGeneration';
+import { useUi } from '../../../src/studio/state/ui';
+
+export const demoManifestText = fs.readFileSync(path.resolve(__dirname, '../../../public/demo/manifest.json'), 'utf8');
+
+/** Production-like environment: no dev proxy probe, empty storage, fresh stores and registry. */
+export function resetStudio(): void {
+  vi.stubEnv('DEV', false);
+  localStorage.clear();
+  window.location.hash = '';
+  resetAutomation();
+  useUi.setState({ keyPanelOpen: false });
+  useKeyStore.setState({ present: false, devProxy: false });
+  useTestGeneration.setState({ status: 'idle', failure: null, image: null, chargedUsd: null });
+  useSamples.setState({ status: 'idle', error: null, manifest: null, selectedId: null, filter: 'all', images: {} });
+}
+
+/** A fetch stub that answers the sample manifest and fails any other request loudly. */
+export function stubManifestFetch() {
+  const fetchMock = vi.fn((input: string | URL | Request) => {
+    const url = String(input);
+    if (url.endsWith('demo/manifest.json')) {
+      return Promise.resolve(new Response(demoManifestText, { status: 200, headers: { 'content-type': 'application/json' } }));
+    }
+    return Promise.reject(new Error(`Unexpected request in a keyless test: ${url}`));
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}

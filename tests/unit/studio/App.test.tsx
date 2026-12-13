@@ -1,11 +1,119 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../../src/studio/App';
+import { registerShellAutomation } from '../../../src/studio/shell';
+import { TOOLS } from '../../../src/studio/tools';
+import { resetStudio, stubManifestFetch } from './helpers';
 
-describe('hub root', () => {
-  it('renders the hub heading and a document-relative link to the stage page', () => {
+type Studio = Record<string, unknown>;
+const studio = () => (window as unknown as { __studio: Studio }).__studio;
+
+async function goto(hash: string) {
+  await act(async () => {
+    window.location.hash = hash;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+}
+
+beforeEach(() => {
+  resetStudio();
+  stubManifestFetch();
+  registerShellAutomation();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe('hub shell', () => {
+  it('renders the brand, the primary navigation and keyless sample entry points at the root', () => {
     render(<App />);
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Sprite Studio');
+    expect(screen.getByTestId('brand')).toHaveTextContent('Sprite Studio');
+    const nav = screen.getByTestId('primary-nav');
+    for (const tool of TOOLS) {
+      expect(within(nav).getByRole('link', { name: tool.heading })).toHaveAttribute('href', `#${tool.path}`);
+    }
+    expect(screen.getByTestId('home-sample-entry')).toHaveAttribute('href', '#/samples');
+    expect(screen.getByTestId('nav-home')).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('links to the Cinema Stage with a document-relative URL', () => {
+    render(<App />);
     expect(screen.getByTestId('link-cinema-stage')).toHaveAttribute('href', 'stage.html');
+    expect(screen.getByTestId('home-link-cinema-stage')).toHaveAttribute('href', 'stage.html');
+  });
+
+  it('never uses a root-absolute URL, so the build works below a subpath', () => {
+    const { container } = render(<App />);
+    const urls = [...container.querySelectorAll('[href], [src]')].map(
+      (element) => element.getAttribute('href') ?? element.getAttribute('src') ?? '',
+    );
+    expect(urls.length).toBeGreaterThan(10);
+    expect(urls.filter((url) => url.startsWith('/'))).toEqual([]);
+  });
+
+  it('becomes ready after the first routed render and reports the route', async () => {
+    render(<App />);
+    await waitFor(() => expect(studio().ready).toBe(true));
+    expect(studio().route).toEqual({ path: '/', name: 'home', params: {} });
+  });
+
+  it.each(TOOLS.filter((tool) => !tool.ready))(
+    '$heading shows its heading, a later-milestone note and a way back to the hub',
+    async (tool) => {
+      render(<App />);
+      await goto(`#${tool.path}`);
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(tool.heading);
+      expect(screen.getByTestId('tool-placeholder')).toHaveTextContent(/arrives in a later milestone/i);
+      expect(screen.getByTestId('nav-' + tool.slug)).toHaveAttribute('aria-current', 'page');
+      expect(screen.getByTestId('link-hub')).toHaveAttribute('href', '#/');
+      expect(studio().route).toMatchObject({ name: tool.slug, path: tool.path });
+      expect(document.title).toBe(`${tool.heading} · Sprite Studio`);
+
+      await userEvent.click(screen.getByTestId('tool-back-hub'));
+      await goto('#/');
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Sprite Studio');
+    },
+  );
+
+  it('opens a saved project id on the generator route', async () => {
+    render(<App />);
+    await goto('#/sprites/proj-42');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Sprite Generator');
+    expect(screen.getByTestId('tool-project-id')).toHaveTextContent('proj-42');
+    expect(studio().route).toEqual({ path: '/sprites/proj-42', name: 'sprites', params: { projectId: 'proj-42' } });
+  });
+
+  it('shows a not-found page with a link home instead of a blank view', async () => {
+    render(<App />);
+    await goto('#/nowhere');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Page not found');
+    expect(screen.getByTestId('not-found-home')).toHaveAttribute('href', '#/');
+  });
+
+  it('follows browser Back and Forward through hash changes', async () => {
+    render(<App />);
+    await goto('#/arena');
+    await goto('#/tiles');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Tileset Forge');
+    await act(async () => {
+      window.history.back();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Playtest Arena');
+  });
+
+  it('opens the key panel from every page', async () => {
+    render(<App />);
+    for (const hash of ['#/', '#/samples', '#/photo']) {
+      await goto(hash);
+      await userEvent.click(screen.getByTestId('key-button'));
+      expect(screen.getByRole('dialog', { name: 'Gemini API key' })).toBeInTheDocument();
+      await userEvent.keyboard('{Escape}');
+      expect(screen.queryByTestId('key-panel')).not.toBeInTheDocument();
+    }
   });
 });
