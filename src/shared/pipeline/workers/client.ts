@@ -1,4 +1,4 @@
-import type { WorkerOp, WorkerOps, WorkerRequest, WorkerResponse } from './protocol';
+import type { WorkerOps, WorkerResponse } from './protocol';
 
 /** The part of `Worker` the client uses, so tests can stand in a fake. */
 export interface WorkerLike {
@@ -9,12 +9,15 @@ export interface WorkerLike {
   terminate(): void;
 }
 
-export interface WorkerClient {
+/** The operations of one worker: each name maps to the payload it takes and the value it resolves to. */
+export type OpsOf<Ops> = { [K in keyof Ops]: { payload: unknown; result: unknown } };
+
+export interface WorkerClient<Ops extends OpsOf<Ops> = WorkerOps> {
   /**
    * Runs one operation in the worker. Buffers listed in `transfer` are moved, not copied, so the caller
    * must not use them afterwards. Rejects with an error that keeps the worker-side `name` (for example RangeError).
    */
-  call<K extends WorkerOp>(op: K, payload: WorkerOps[K]['payload'], transfer?: Transferable[]): Promise<WorkerOps[K]['result']>;
+  call<K extends keyof Ops & string>(op: K, payload: Ops[K]['payload'], transfer?: Transferable[]): Promise<Ops[K]['result']>;
   /** Stops the worker and rejects calls still in flight. A later call starts a fresh worker. */
   terminate(): void;
 }
@@ -31,7 +34,7 @@ function toError(payload: { name: string; message: string }): Error {
 }
 
 /** The worker is created on the first call, calls are matched to replies by id, and a crashed worker is replaced. */
-export function createWorkerClient(factory: () => WorkerLike): WorkerClient {
+export function createWorkerClient<Ops extends OpsOf<Ops> = WorkerOps>(factory: () => WorkerLike): WorkerClient<Ops> {
   let worker: WorkerLike | null = null;
   let nextId = 1;
   const pending = new Map<number, Pending>();
@@ -60,8 +63,8 @@ export function createWorkerClient(factory: () => WorkerLike): WorkerClient {
       if (response.ok) entry.resolve(response.result as never);
       else entry.reject(toError(response.error));
     };
-    created.onerror = (event) => discard(created, new Error(event.message || 'The pipeline worker failed.'));
-    created.onmessageerror = () => discard(created, new Error('The pipeline worker sent a message that could not be read.'));
+    created.onerror = (event) => discard(created, new Error(event.message || 'The worker failed.'));
+    created.onmessageerror = () => discard(created, new Error('The worker sent a message that could not be read.'));
     worker = created;
     return created;
   }
@@ -74,7 +77,7 @@ export function createWorkerClient(factory: () => WorkerLike): WorkerClient {
         nextId += 1;
         pending.set(id, { resolve, reject });
         try {
-          target.postMessage({ id, op, payload } as WorkerRequest, { transfer });
+          target.postMessage({ id, op, payload }, { transfer });
         } catch (error) {
           pending.delete(id);
           reject(error instanceof Error ? error : new Error(String(error)));
@@ -83,7 +86,7 @@ export function createWorkerClient(factory: () => WorkerLike): WorkerClient {
     },
     terminate() {
       if (!worker) return;
-      discard(worker, new Error('The pipeline worker was terminated.'));
+      discard(worker, new Error('The worker was terminated.'));
     },
   };
 }
