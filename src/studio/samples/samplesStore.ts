@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { assetsForConsumer, loadManifest, sampleUrl, type SampleAsset, type SampleManifest } from './manifest';
+import { consumerLabel, consumerPath, toolBySlug } from '../tools';
+import { assetsForConsumer, loadManifest, manifestConsumers, sampleUrl, type SampleAsset, type SampleManifest } from './manifest';
 
 export type SamplesStatus = 'idle' | 'loading' | 'ready' | 'error';
 /** `'all'` or a consumer slug from the manifest. */
@@ -18,6 +19,9 @@ interface SamplesState {
   reportImage: (id: string, ok: boolean) => void;
 }
 
+/** Concurrent callers (the Samples page and a tool page) share one manifest request. */
+let loading: Promise<void> | null = null;
+
 export const useSamples = create<SamplesState>((set, get) => ({
   status: 'idle',
   error: null,
@@ -25,19 +29,26 @@ export const useSamples = create<SamplesState>((set, get) => ({
   selectedId: null,
   filter: 'all',
   images: {},
-  async load() {
-    if (get().status === 'loading' || get().status === 'ready') return;
+  load() {
+    const { status } = get();
+    if (status === 'ready') return Promise.resolve();
+    if (status === 'loading' && loading) return loading;
     set({ status: 'loading', error: null });
-    try {
-      const manifest = await loadManifest();
-      set((state) => ({
-        status: 'ready',
-        manifest,
-        selectedId: state.selectedId ?? manifest.assets[0]?.id ?? null,
-      }));
-    } catch (error) {
-      set({ status: 'error', error: error instanceof Error ? error.message : String(error) });
-    }
+    loading = loadManifest().then(
+      (manifest) => {
+        set((state) => ({
+          status: 'ready',
+          manifest,
+          selectedId: state.selectedId ?? manifest.assets[0]?.id ?? null,
+        }));
+      },
+      (error: unknown) => {
+        set({ status: 'error', error: error instanceof Error ? error.message : String(error) });
+      },
+    ).finally(() => {
+      loading = null;
+    });
+    return loading;
   },
   select: (id) => set({ selectedId: id }),
   setFilter: (filter) => set({ filter }),
@@ -47,6 +58,17 @@ export const useSamples = create<SamplesState>((set, get) => ({
 export function visibleAssets(manifest: SampleManifest | null, filter: SamplesFilter): SampleAsset[] {
   if (!manifest) return [];
   return filter === 'all' ? manifest.assets : assetsForConsumer(manifest, filter);
+}
+
+/** One entry per tool that takes samples (the seven tools plus the pixel pass), with the samples it opens with. */
+function consumersSnapshot(manifest: SampleManifest) {
+  return manifestConsumers(manifest).map((slug) => ({
+    slug,
+    label: consumerLabel(slug),
+    path: consumerPath(slug),
+    ready: toolBySlug(slug)?.ready ?? false,
+    assetIds: assetsForConsumer(manifest, slug).map((asset) => asset.id),
+  }));
 }
 
 /** JSON-serializable view for `window.__studio.samples`. */
@@ -59,6 +81,7 @@ export function samplesSnapshot() {
     selectedId,
     filter,
     provenance: manifest ? { origin: manifest.provenance.origin, thirdPartyIP: manifest.provenance.thirdPartyIP } : null,
+    consumers: manifest ? consumersSnapshot(manifest) : [],
     assets: (manifest?.assets ?? []).map((asset) => ({
       id: asset.id,
       kind: asset.kind,

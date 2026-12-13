@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { vi } from 'vitest';
 import { resetAutomation } from '../../../src/studio/automation';
+import { useSampleProject } from '../../../src/studio/samples/sampleProjectStore';
 import { useSamples } from '../../../src/studio/samples/samplesStore';
 import { useKeyStore } from '../../../src/studio/state/keyStore';
 import { useTestGeneration } from '../../../src/studio/state/testGeneration';
@@ -19,6 +20,7 @@ export function resetStudio(): void {
   useKeyStore.setState({ present: false, devProxy: false });
   useTestGeneration.setState({ status: 'idle', failure: null, image: null, chargedUsd: null });
   useSamples.setState({ status: 'idle', error: null, manifest: null, selectedId: null, filter: 'all', images: {} });
+  useSampleProject.setState({ status: 'idle', error: null, project: null });
 }
 
 /** A fetch stub that answers the sample manifest and fails any other request loudly. */

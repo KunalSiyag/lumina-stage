@@ -1,5 +1,6 @@
 import { registerAutomation, registerReader } from './automation';
 import { currentRoute } from './router';
+import { spriteProjectSnapshot } from './samples/sampleProjectStore';
 import { samplesSnapshot } from './samples/samplesStore';
 import { keySnapshot } from './state/keyStore';
 import { getGeminiState } from '../shared/gemini';
@@ -10,6 +11,6 @@ export function registerShellAutomation(): void {
   registerAutomation('route', currentRoute);
   registerAutomation('key', keySnapshot);
   registerAutomation('gemini', getGeminiState);
-  registerAutomation('samples', samplesSnapshot);
+  registerAutomation('samples', () => ({ ...samplesSnapshot(), spriteProject: spriteProjectSnapshot() }));
   registerReader('ledger', (projectId?: string) => listLedger(projectId === undefined ? {} : { projectId }));
 }

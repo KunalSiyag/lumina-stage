@@ -659,6 +659,55 @@ code {
   object-fit: contain;
 }
 
+/* ---- Sample sprite project ---- */
+.st-sproject {
+  margin-bottom: 18px;
+  padding: 14px 16px 16px;
+}
+.st-sproject-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+.st-sproject-head .st-sec-head {
+  justify-content: flex-start;
+}
+.st-sproject-head .st-text {
+  max-width: 760px;
+}
+.st-sproject-meta {
+  grid-template-columns: 64px minmax(0, 1fr);
+  margin-top: 14px;
+}
+.st-sclips {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.st-sclip-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 5px;
+}
+.st-sclip-frames {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px 10px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  /* the frames end on the shared baseline, so this line is the ground they all stand on */
+  border-bottom: 2px solid var(--amber-line);
+}
+.st-sclip-frame {
+  display: block;
+  width: auto;
+  height: 128px;
+}
+
 /* ---- Banners and progress ---- */
 .st-banner {
   margin: 8px 0 12px;

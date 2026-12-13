@@ -63,6 +63,15 @@ describe('worker message handlers (the pure core of every worker)', () => {
     expect(got[0]!.frames.map((f) => [...f.image.data])).toEqual(want[0]!.frames.map((f) => [...f.image.data]));
   });
 
+  it('bounds returns the visible box (alpha 16 or more) or null for an empty image', async () => {
+    const image = strip();
+    const { response, transfer } = await handleRequest({ id: 8, op: 'bounds', payload: { image } });
+    expect(response).toEqual({ id: 8, ok: true, result: { x: 10, y: 6, w: 170, h: 44 } });
+    expect(transfer).toEqual([]);
+    const empty = await handleRequest({ id: 9, op: 'bounds', payload: { image: blank(8, 8) } });
+    expect(empty.response).toEqual({ id: 9, ok: true, result: null });
+  });
+
   it('turns a thrown error into a failed response instead of throwing', async () => {
     const bad = await handleRequest({ id: 6, op: 'extractFrames', payload: { image: strip(), boxes: [{ x: 190, y: 0, w: 50, h: 5 }] } });
     expect(bad.response).toMatchObject({ id: 6, ok: false, error: { name: 'RangeError' } });

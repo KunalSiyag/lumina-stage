@@ -1,9 +1,18 @@
+import 'fake-indexeddb/auto';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../../src/studio/App';
+import { listProjects } from '../../../src/shared/store';
 import { registerShellAutomation } from '../../../src/studio/shell';
+import { stubDemoFetch } from '../../fixtures/pipeline-worker';
 import { resetStudio, stubManifestFetch } from './helpers';
+
+vi.mock('../../../src/shared/pipeline/workers', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../../src/shared/pipeline/workers')>();
+  const { inProcessPipelineClient: client } = await import('../../fixtures/pipeline-worker');
+  return { ...original, createPipelineClient: () => client() };
+});
 
 type Studio = Record<string, unknown>;
 const studio = () => (window as unknown as { __studio: Studio }).__studio;
@@ -15,6 +24,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
@@ -92,4 +102,104 @@ describe('sample library page', () => {
     await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
   });
+});
+
+describe('sample library: one sample per tool', () => {
+  it('opens a usable sample for each of the seven tools and lists them for the automation surface', async () => {
+    stubManifestFetch();
+    render(<App />);
+    await screen.findByTestId('sample-grid');
+    const tools = ['sprites', 'relight', 'arena', 'tiles', 'parallax', 'turnaround', 'photo'];
+    for (const slug of tools) {
+      await userEvent.click(screen.getByTestId(`sample-filter-${slug}`));
+      const cards = within(screen.getByTestId('sample-grid')).getAllByRole('button');
+      expect(cards.length, slug).toBeGreaterThan(0);
+      await userEvent.click(cards[0]!);
+      expect(screen.getByTestId(`sample-consumer-${slug}`)).toHaveAttribute('href', `#/${slug}`);
+    }
+    expect(screen.queryByTestId('sample-project')).toBeNull();
+    await userEvent.click(screen.getByTestId('sample-filter-arena'));
+    expect(screen.getByTestId('sample-project')).toBeInTheDocument();
+    const samples = studio().samples as { consumers: { slug: string; assetIds: string[]; path: string | null }[] };
+    expect(samples.consumers.map((entry) => entry.slug)).toEqual(expect.arrayContaining(tools));
+    for (const slug of tools) expect(samples.consumers.find((entry) => entry.slug === slug)?.assetIds.length).toBeGreaterThan(0);
+  });
+});
+
+describe('sample sprite project panel', () => {
+  function stubCanvas() {
+    const putImageData = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ putImageData } as unknown as CanvasRenderingContext2D);
+    if (typeof ImageData === 'undefined') {
+      vi.stubGlobal(
+        'ImageData',
+        class {
+          constructor(
+            readonly data: Uint8ClampedArray,
+            readonly width: number,
+            readonly height: number,
+          ) {}
+        },
+      );
+    }
+    return putImageData;
+  }
+
+  it('builds idle, walk and jump on request, draws every aligned frame and saves nothing', async () => {
+    const { urls } = stubDemoFetch();
+    const putImageData = stubCanvas();
+    render(<App />);
+    await screen.findByTestId('sample-grid');
+
+    const panel = screen.getByTestId('sample-project');
+    expect(panel).toHaveAttribute('data-status', 'idle');
+    expect(urls).toEqual(['demo/manifest.json']);
+    expect(studio().samples).toMatchObject({ spriteProject: { status: 'idle', clipCount: 0, storage: 'memory' } });
+
+    await userEvent.click(screen.getByTestId('sample-project-build'));
+    expect(await screen.findByTestId('sample-project-building')).toHaveTextContent('Slicing and aligning');
+    await screen.findByTestId('sample-project-clips', undefined, { timeout: 20_000 });
+
+    expect(panel).toHaveAttribute('data-status', 'ready');
+    const clips = ['idle', 'walk', 'jump'].map((name) => screen.getByTestId(`sample-project-clip-${name}`));
+    expect(clips.map((clip) => [clip.getAttribute('data-frame-count'), clip.getAttribute('data-fps')])).toEqual([
+      ['4', '8'],
+      ['4', '12'],
+      ['1', '12'],
+    ]);
+    expect(within(clips[0]!).getAllByRole('img')).toHaveLength(4);
+    expect(within(clips[2]!).getAllByRole('img')).toHaveLength(1);
+    expect(screen.getByTestId('sample-project-cell').textContent).toMatch(/^\d+ × \d+, pivot bottom-centre$/);
+    expect(screen.getByTestId('sample-project-consumer-arena')).toHaveAttribute('href', '#/arena');
+
+    await waitFor(() => expect(putImageData).toHaveBeenCalledTimes(9));
+    const spriteProject = (studio().samples as { spriteProject: { cell: { w: number; h: number }; clipCount: number; frameCount: number } }).spriteProject;
+    expect(spriteProject).toMatchObject({ clipCount: 3, frameCount: 9 });
+    const drawn = putImageData.mock.calls[0]![0] as { width: number; height: number };
+    expect([drawn.width, drawn.height]).toEqual([spriteProject.cell.w, spriteProject.cell.h]);
+
+    expect(urls.every((url) => url.startsWith('demo/'))).toBe(true);
+    expect(await indexedDB.databases()).toEqual([]);
+    expect(await listProjects()).toEqual([]);
+  }, 30_000);
+
+  it('shows an honest error with a retry when a sample strip cannot be read', async () => {
+    const { fetchMock } = stubDemoFetch();
+    const real = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation((input: string | URL | Request) =>
+      String(input).endsWith('fox-strip-walk.png') ? Promise.resolve(new Response('gone', { status: 404 })) : real(input),
+    );
+    stubCanvas();
+    render(<App />);
+    await screen.findByTestId('sample-grid');
+    await userEvent.click(screen.getByTestId('sample-project-build'));
+    const alert = await screen.findByTestId('sample-project-error');
+    expect(alert).toHaveTextContent('demo/fox-strip-walk.png answered HTTP 404');
+    expect(studio().samples).toMatchObject({ spriteProject: { status: 'error', clipCount: 0 } });
+
+    fetchMock.mockImplementation(real);
+    await userEvent.click(within(alert).getByTestId('sample-project-retry'));
+    await screen.findByTestId('sample-project-clips', undefined, { timeout: 20_000 });
+    expect(screen.queryByTestId('sample-project-error')).toBeNull();
+  }, 30_000);
 });

@@ -1,8 +1,10 @@
 import { useEffect } from 'react';
 import { PageHeader } from '../components/PageHeader';
+import { SampleProjectPanel } from '../components/SampleProjectPanel';
 import { SampleImage } from '../components/SampleImage';
 import { hrefFor } from '../router';
 import { manifestConsumers, sampleUrl, type SampleAsset } from '../samples/manifest';
+import { SAMPLE_PROJECT_CONSUMERS } from '../samples/sampleProject';
 import { useSamples, visibleAssets } from '../samples/samplesStore';
 import { consumerLabel, consumerPath } from '../tools';
 
@@ -76,6 +78,7 @@ export function SamplesPage() {
   const assets = visibleAssets(manifest, filter);
   const selected = manifest?.assets.find((asset) => asset.id === selectedId) ?? null;
   const consumers = manifest ? manifestConsumers(manifest) : [];
+  const showProject = filter === 'all' || (SAMPLE_PROJECT_CONSUMERS as readonly string[]).includes(filter);
 
   return (
     <div data-testid="page-samples">
@@ -127,6 +130,8 @@ export function SamplesPage() {
             ))}
           </div>
 
+          {showProject && <SampleProjectPanel />}
+
           <div className="st-samples">
             <ul className="st-sample-grid" data-testid="sample-grid">
               {assets.map((asset) => (
@@ -153,6 +158,7 @@ export function SamplesPage() {
             </ul>
             {selected ? <Preview asset={selected} /> : <aside className="st-panel st-preview st-fine">Select a sample to preview it.</aside>}
           </div>
+
         </>
       )}
     </div>

@@ -9,6 +9,8 @@ export interface WorkerOps {
   sliceFrames: { payload: { image: RgbaImage; options?: SliceOptions }; result: { result: SliceResult; frames: RgbaImage[] } };
   extractFrames: { payload: { image: RgbaImage; boxes: Box[] }; result: RgbaImage[] };
   alignClips: { payload: { clips: RgbaImage[][]; options: AlignOptions }; result: AlignResult[] };
+  /** Tight box around the pixels with alpha 16 or more (for example the anchor's visible height), or null when there are none. */
+  bounds: { payload: { image: RgbaImage }; result: Box | null };
 }
 
 export type WorkerOp = keyof WorkerOps;

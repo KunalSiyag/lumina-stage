@@ -2,6 +2,7 @@ import { decodeImage } from '../../image/decode';
 import { rgbaHash } from '../../image/hash';
 import type { RgbaImage } from '../../image/rgba';
 import { alignClips } from '../align';
+import { alphaBounds } from '../alpha';
 import { extractFrames, sliceFrames, sliceStrip } from '../slice';
 import { toErrorPayload, type WorkerRequest, type WorkerResponse } from './protocol';
 
@@ -36,6 +37,8 @@ async function run(request: WorkerRequest): Promise<{ result: unknown; transfer:
       const results = alignClips(request.payload.clips, request.payload.options);
       return { result: results, transfer: buffersOf(results.flatMap((r) => r.frames.map((f) => f.image))) };
     }
+    case 'bounds':
+      return { result: alphaBounds(request.payload.image), transfer: [] };
     default:
       throw new TypeError(`Unknown pipeline operation "${String((request as { op?: unknown }).op)}".`);
   }
