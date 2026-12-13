@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import type { RgbaImage } from '../../../../src/shared/image/rgba';
 import { alignClips } from '../../../../src/shared/pipeline/align';
+import { alphaStats } from '../../../../src/shared/pipeline/alpha';
 import { sliceFrames, sliceStrip } from '../../../../src/shared/pipeline/slice';
 import { handleRequest } from '../../../../src/shared/pipeline/workers/handlers';
 import type { WorkerRequest, WorkerResponse } from '../../../../src/shared/pipeline/workers/protocol';
@@ -70,6 +71,14 @@ describe('worker message handlers (the pure core of every worker)', () => {
     expect(transfer).toEqual([]);
     const empty = await handleRequest({ id: 9, op: 'bounds', payload: { image: blank(8, 8) } });
     expect(empty.response).toEqual({ id: 9, ok: true, result: null });
+  });
+
+  it('alphaStats answers with the same census as the direct call and transfers nothing', async () => {
+    const image = strip();
+    const { response, transfer } = await handleRequest({ id: 10, op: 'alphaStats', payload: { image } });
+    expect(response).toEqual({ id: 10, ok: true, result: alphaStats(image) });
+    expect(transfer).toEqual([]);
+    expect(alphaStats(image)).toMatchObject({ opaque: 30 * 40 + 40 * 44 + 30 * 38, bounds: { x: 10, y: 6, w: 170, h: 44 } });
   });
 
   it('turns a thrown error into a failed response instead of throwing', async () => {

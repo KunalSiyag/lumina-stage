@@ -3,6 +3,7 @@ import { currentRoute } from './router';
 import { spriteProjectSnapshot } from './samples/sampleProjectStore';
 import { samplesSnapshot } from './samples/samplesStore';
 import { keySnapshot } from './state/keyStore';
+import { projectSnapshot, spriteSnapshot } from './sprite/snapshots';
 import { getGeminiState } from '../shared/gemini';
 import { listLedger } from '../shared/store';
 
@@ -12,5 +13,7 @@ export function registerShellAutomation(): void {
   registerAutomation('key', keySnapshot);
   registerAutomation('gemini', getGeminiState);
   registerAutomation('samples', () => ({ ...samplesSnapshot(), spriteProject: spriteProjectSnapshot() }));
+  registerAutomation('project', projectSnapshot);
+  registerAutomation('sprite', spriteSnapshot);
   registerReader('ledger', (projectId?: string) => listLedger(projectId === undefined ? {} : { projectId }));
 }

@@ -4,12 +4,14 @@ import { toolBySlug } from '../tools';
 import { HomePage } from './Home';
 import { NotFoundPage } from './NotFound';
 import { SamplesPage } from './Samples';
+import { SpriteWizardPage } from './SpriteWizard';
 import { ToolPlaceholder } from './ToolPlaceholder';
 
 /** One place that maps a route to its page. A tool's own page replaces its placeholder here. */
 export function pageFor(route: RouteInfo): ReactElement {
   if (route.name === 'home') return <HomePage />;
   if (route.name === 'samples') return <SamplesPage />;
+  if (route.name === 'sprites') return <SpriteWizardPage projectId={route.params.projectId} />;
   if (route.name === 'not-found') return <NotFoundPage path={route.path} />;
   const tool = toolBySlug(route.name);
   if (!tool) return <NotFoundPage path={route.path} />;

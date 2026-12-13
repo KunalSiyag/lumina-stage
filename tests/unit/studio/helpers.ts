@@ -3,6 +3,8 @@ import path from 'node:path';
 import { vi } from 'vitest';
 import { resetAutomation } from '../../../src/studio/automation';
 import { useSampleProject } from '../../../src/studio/samples/sampleProjectStore';
+import { DEFAULT_ANCHOR_PROMPT, idleGeneration, useAnchorFlow } from '../../../src/studio/sprite/anchorFlow';
+import { useSprite } from '../../../src/studio/sprite/spriteStore';
 import { useSamples } from '../../../src/studio/samples/samplesStore';
 import { useKeyStore } from '../../../src/studio/state/keyStore';
 import { useTestGeneration } from '../../../src/studio/state/testGeneration';
@@ -21,6 +23,8 @@ export function resetStudio(): void {
   useTestGeneration.setState({ status: 'idle', failure: null, image: null, chargedUsd: null });
   useSamples.setState({ status: 'idle', error: null, manifest: null, selectedId: null, filter: 'all', images: {} });
   useSampleProject.setState({ status: 'idle', error: null, project: null });
+  useSprite.getState().reset();
+  useAnchorFlow.setState({ busy: null, importError: null, promptNotice: null, prompt: DEFAULT_ANCHOR_PROMPT, generation: idleGeneration() });
 }
 
 /** A fetch stub that answers the sample manifest and fails any other request loudly. */

@@ -79,12 +79,20 @@ describe('hub shell', () => {
     },
   );
 
-  it('opens a saved project id on the generator route', async () => {
+  it('opens the generator wizard on its route, with a notice for a project id that is not open', async () => {
     render(<App />);
     await goto('#/sprites/proj-42');
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Sprite Generator');
+    expect(screen.getByTestId('page-sprites')).toBeInTheDocument();
+    expect(screen.queryByTestId('tool-placeholder')).not.toBeInTheDocument();
+    expect(screen.getByTestId('sprite-route-notice')).toHaveTextContent('proj-42');
     expect(screen.getByTestId('tool-project-id')).toHaveTextContent('proj-42');
+    expect(screen.getByTestId('link-hub')).toHaveAttribute('href', '#/');
     expect(studio().route).toEqual({ path: '/sprites/proj-42', name: 'sprites', params: { projectId: 'proj-42' } });
+
+    const openId = (studio().project as { id: string }).id;
+    await goto(`#/sprites/${openId}`);
+    expect(screen.queryByTestId('sprite-route-notice')).not.toBeInTheDocument();
   });
 
   it('shows a not-found page with a link home instead of a blank view', async () => {

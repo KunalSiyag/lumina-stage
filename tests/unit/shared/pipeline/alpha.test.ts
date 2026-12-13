@@ -4,6 +4,7 @@ import {
   alphaBounds,
   alphaCentroidX,
   alphaHistogram,
+  alphaStats,
   clearFaintAlpha,
   countContent,
   footRow,
@@ -67,6 +68,28 @@ describe('alpha threshold', () => {
     expect(getPixel(cleaned, 1, 0)).toEqual([10, 20, 30, 16]);
     expect(getPixel(cleaned, 2, 0)).toEqual([10, 20, 30, 255]);
     expect(getPixel(image, 0, 0)).toEqual([10, 20, 30, 15]);
+  });
+
+  it('alphaStats counts empty, soft, solid and content pixels and reports the content box', () => {
+    const image = blank(6, 4);
+    fillRect(image, 1, 1, 3, 2, [9, 9, 9, 255]);
+    setPixel(image, 5, 3, [9, 9, 9, 200]);
+    setPixel(image, 0, 0, [9, 9, 9, 15]);
+    setPixel(image, 4, 0, [9, 9, 9, 16]);
+    expect(alphaStats(image)).toEqual({
+      total: 24,
+      transparent: 24 - 6 - 3,
+      partial: 3,
+      opaque: 6,
+      content: 8,
+      bounds: { x: 1, y: 0, w: 5, h: 4 },
+    });
+  });
+
+  it('alphaStats on an image with no content reports a null box and no solid pixels', () => {
+    const image = blank(3, 3);
+    setPixel(image, 1, 1, [1, 2, 3, 15]);
+    expect(alphaStats(image)).toEqual({ total: 9, transparent: 8, partial: 1, opaque: 0, content: 0, bounds: null });
   });
 
   it('hasPartialAlpha tells opaque-or-empty from partial', () => {

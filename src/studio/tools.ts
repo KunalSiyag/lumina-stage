@@ -34,7 +34,7 @@ export const TOOLS: readonly ToolDef[] = [
     group: 'workshop',
     sample: 'Fox Mechanic anchor and strips',
     consumer: 'sprites',
-    ready: false,
+    ready: true,
   },
   {
     slug: 'library',

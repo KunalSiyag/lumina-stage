@@ -32,6 +32,57 @@ export function alphaBounds(image: RgbaImage): Box | null {
   return x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
 }
 
+export interface AlphaStats {
+  /** Pixel count (width x height). */
+  total: number;
+  /** Alpha exactly 0. */
+  transparent: number;
+  /** Alpha 1..254. */
+  partial: number;
+  /** Alpha exactly 255. */
+  opaque: number;
+  /** Alpha at or above ALPHA_THRESHOLD: what every pipeline stage treats as figure. */
+  content: number;
+  /** Tight box around the content pixels, or null without any. */
+  bounds: Box | null;
+}
+
+/** One pass over the alpha channel: how much is empty, soft, solid and content, and where the content sits. */
+export function alphaStats(image: RgbaImage): AlphaStats {
+  assertImage(image);
+  const { width, height, data } = image;
+  let transparent = 0;
+  let opaque = 0;
+  let content = 0;
+  let x0 = width;
+  let y0 = height;
+  let x1 = -1;
+  let y1 = -1;
+  for (let y = 0; y < height; y += 1) {
+    const row = y * width * 4 + 3;
+    for (let x = 0; x < width; x += 1) {
+      const a = data[row + x * 4]!;
+      if (a === 0) transparent += 1;
+      else if (a === 255) opaque += 1;
+      if (a < ALPHA_THRESHOLD) continue;
+      content += 1;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      y1 = y;
+    }
+  }
+  const total = width * height;
+  return {
+    total,
+    transparent,
+    partial: total - transparent - opaque,
+    opaque,
+    content,
+    bounds: x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 },
+  };
+}
+
 /** Lowest content row (the feet of a grounded figure), or -1 when the image has no content. */
 export function footRow(image: RgbaImage): number {
   assertImage(image);
