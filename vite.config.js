@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -126,6 +127,13 @@ function luminaGeminiPlugin() {
 
 export default defineConfig({
   base: './',
-  plugins: [luminaGeminiPlugin()],
+  // 'mpa' disables the SPA fallback so unknown paths 404 in dev and in `vite preview`, like a static host.
+  appType: 'mpa',
+  plugins: [react(), luminaGeminiPlugin()],
+  build: {
+    rollupOptions: {
+      input: { index: 'index.html', stage: 'stage.html' },
+    },
+  },
   server: { port: 5190, strictPort: true },
 });

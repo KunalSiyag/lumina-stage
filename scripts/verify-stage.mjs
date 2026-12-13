@@ -76,7 +76,7 @@ const warnings = [];
 let cdp = null;
 
 try {
-  await waitForHttp(`http://127.0.0.1:${PORT}/`);
+  await waitForHttp(`http://127.0.0.1:${PORT}/stage.html`);
   await waitForHttp(`http://127.0.0.1:${CDP_PORT}/json/list`);
   const targets = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
   const page = targets.find((t) => t.type === 'page') || targets[0];
@@ -95,7 +95,7 @@ try {
   cdp.on('Runtime.exceptionThrown', (p) => errors.push(`exception: ${p.exceptionDetails?.text} ${p.exceptionDetails?.exception?.description || ''}`));
   cdp.on('Log.entryAdded', (p) => { if (p.entry?.level === 'error') errors.push(`log.error: ${p.entry.text}`); });
 
-  await cdp.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
+  await cdp.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/stage.html` });
   await cdp.eval(`new Promise((res, rej) => {
     const t0 = Date.now();
     const tick = () => {

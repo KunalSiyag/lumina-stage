@@ -126,7 +126,7 @@ npm install
 npm run dev
 ```
 
-Open **http://localhost:5190/** in your browser. All 5 photorealistic 3D cinema sets load locally with zero external API keys required.
+Open **http://localhost:5190/stage.html** in your browser for the cinema stage. All 5 photorealistic 3D cinema sets load locally with zero external API keys required. The Studio hub lives at **http://localhost:5190/**.
 
 ### Build Production Bundle
 
@@ -194,7 +194,8 @@ Drag any color plate (plus optional files named `*depth*`, `*norm*`, `*rough*`) 
 
 ```text
 lumina-stage/
-├── index.html                  # Cinema Studio viewport, inspector, camera dock & Gemini modal
+├── index.html                  # Studio hub entry (React + TypeScript)
+├── stage.html                  # Cinema Studio viewport, inspector, camera dock & Gemini modal
 ├── vite.config.js              # Local Gemini v1beta/interactions proxy & /api/save-set writer
 ├── src/
 │   ├── main.js                 # Three.js 2-Layer LDI orchestrator, 3D dust motes, Steadicam sway, gizmos, export
