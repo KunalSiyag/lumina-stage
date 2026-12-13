@@ -83,9 +83,11 @@ function luminaGeminiPlugin() {
           const outDir = path.join(setsRoot, slug);
           fs.mkdirSync(outDir, { recursive: true });
 
+          // main.js posts the maps as `images`; `maps` is still accepted.
+          const images = payload.images ?? payload.maps;
           const files = {};
           for (const key of ['color', 'depth', 'normals', 'roughness']) {
-            const dataUrl = payload.maps?.[key];
+            const dataUrl = images?.[key];
             if (!dataUrl || typeof dataUrl !== 'string') continue;
             const m = dataUrl.match(/^data:image\/([a-zA-Z0-9.+-]+);base64,(.+)$/);
             const ext = m && /jpe?g/i.test(m[1]) ? 'jpg' : 'png';

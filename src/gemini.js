@@ -24,18 +24,41 @@ export async function checkGeminiProxy() {
   }
 }
 
+const REQUEST_TIMEOUT_MS = 300_000;
+
+// Google answers with {error:{message,...}} (quota) or [{error:{message,...}}] (invalid key).
+function errorMessage(text) {
+  try {
+    const body = JSON.parse(text);
+    const error = (Array.isArray(body) ? body[0] : body)?.error;
+    const message = typeof error === 'string' ? error : error?.message;
+    if (message) return message;
+  } catch {}
+  return text.slice(0, 260);
+}
+
 async function callGemini({ apiKey, useProxy, payload }) {
   const url = useProxy ? '/api/gemini-interactions' : DIRECT_URL;
+  // Direct browser calls must send only these two headers: any other one (for example
+  // Api-Revision) fails Google's CORS preflight. The dev proxy adds its own server-side.
   const headers = { 'Content-Type': 'application/json' };
   if (apiKey) headers['x-goog-api-key'] = apiKey.trim();
-  if (!useProxy) headers['Api-Revision'] = '2026-05-20';
-  const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(payload) });
-  const text = await res.text();
-  if (!res.ok) {
-    let msg = text.slice(0, 260);
-    try { msg = JSON.parse(text)?.error?.message || JSON.parse(text)?.error || msg; } catch {}
-    throw new Error(`Gemini ${res.status}: ${msg}`);
+  let res, text;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    text = await res.text();
+  } catch (err) {
+    if (err?.name === 'TimeoutError') {
+      throw new Error(`Gemini request timed out after ${REQUEST_TIMEOUT_MS / 1000} s.`, { cause: err });
+    }
+    throw err;
   }
+  if (!res.ok) throw new Error(`Gemini ${res.status}: ${errorMessage(text)}`);
   const json = JSON.parse(text);
   for (const step of json.steps || []) {
     if (step?.type !== 'model_output') continue;
