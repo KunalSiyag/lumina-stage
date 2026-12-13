@@ -1,8 +1,9 @@
-import { registerAutomation } from './automation';
+import { registerAutomation, registerReader } from './automation';
 import { currentRoute } from './router';
 import { samplesSnapshot } from './samples/samplesStore';
 import { keySnapshot } from './state/keyStore';
 import { getGeminiState } from '../shared/gemini';
+import { listLedger } from '../shared/store';
 
 /** The namespaces every hub page can rely on (architecture.md §13). Tool features add their own. */
 export function registerShellAutomation(): void {
@@ -10,4 +11,5 @@ export function registerShellAutomation(): void {
   registerAutomation('key', keySnapshot);
   registerAutomation('gemini', getGeminiState);
   registerAutomation('samples', samplesSnapshot);
+  registerReader('ledger', (projectId?: string) => listLedger(projectId === undefined ? {} : { projectId }));
 }
