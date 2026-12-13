@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildAnchorRequest,
+  buildRepairRequest,
+  buildStripRequest,
+  imageInputFromDataUrl,
+  stripAspectRatio,
+} from '../../../../src/shared/gemini/requests';
+import { MASK_INPUT, PNG_INPUT } from './helpers';
+
+const BACKDROP_WORDS = /transparent background|checkerboard|white background|solid background/i;
+
+function textOf(request: ReturnType<typeof buildAnchorRequest>): string {
+  const item = request.body.input.find((entry) => entry.type === 'text');
+  return item?.type === 'text' ? item.text : '';
+}
+
+describe('buildAnchorRequest', () => {
+  it('asks for one 1K square transparent PNG with response_format at the top level', () => {
+    const request = buildAnchorRequest({ prompt: 'A fox in a green scarf' });
+    expect(request).toMatchObject({ operation: 'anchor', imageSize: '1K', referenceCount: 0 });
+    expect(request.body).toMatchObject({
+      model: 'gemini-nano-banana-3',
+      store: false,
+      generation_config: { thinking_level: 'medium' },
+      response_format: {
+        type: 'image',
+        background: 'transparent',
+        mime_type: 'image/png',
+        aspect_ratio: '1:1',
+        image_size: '1K',
+      },
+    });
+    expect(request.body.generation_config).not.toHaveProperty('response_format');
+    expect(textOf(request)).toContain('A fox in a green scarf');
+  });
+
+  it('puts the prompt first and attaches character references as plain images', () => {
+    const request = buildAnchorRequest({ prompt: 'Same hero', references: [PNG_INPUT, PNG_INPUT] });
+    expect(request.referenceCount).toBe(2);
+    expect(request.body.input.map((item) => item.type)).toEqual(['text', 'image', 'image']);
+    expect(request.body.input[1]).toEqual({ type: 'image', mime_type: 'image/png', data: PNG_INPUT.data });
+  });
+
+  it('refuses more than four character references', () => {
+    expect(() => buildAnchorRequest({ prompt: 'x', references: Array(5).fill(PNG_INPUT) })).toThrow(RangeError);
+  });
+
+  it('never sends a revision header field or backdrop words', () => {
+    const request = buildAnchorRequest({ prompt: 'A knight' });
+    expect(JSON.stringify(request.body).toLowerCase()).not.toContain('api-revision');
+    expect(textOf(request)).not.toMatch(BACKDROP_WORDS);
+  });
+});
+
+describe('buildStripRequest', () => {
+  const base = { prompt: 'A walk cycle', anchor: PNG_INPUT, layoutGuide: MASK_INPUT };
+
+  it('maps four frames to 4:1 and five to eight frames to 8:1', () => {
+    expect(stripAspectRatio(4)).toBe('4:1');
+    expect(stripAspectRatio(5)).toBe('8:1');
+    expect(stripAspectRatio(8)).toBe('8:1');
+    expect(buildStripRequest({ ...base, frameCount: 4 }).body.response_format.aspect_ratio).toBe('4:1');
+    expect(buildStripRequest({ ...base, frameCount: 6 }).body.response_format.aspect_ratio).toBe('8:1');
+  });
+
+  it('requests a 2K transparent PNG with the anchor and the layout guide, in that order', () => {
+    const request = buildStripRequest({ ...base, frameCount: 8 });
+    expect(request).toMatchObject({ operation: 'strip', imageSize: '2K', referenceCount: 2 });
+    expect(request.body.response_format).toEqual({
+      type: 'image',
+      background: 'transparent',
+      mime_type: 'image/png',
+      aspect_ratio: '8:1',
+      image_size: '2K',
+    });
+    expect(request.body.generation_config.thinking_level).toBe('high');
+    expect(request.body.input.map((item) => item.type)).toEqual(['text', 'image', 'image']);
+    expect(request.body.input[1]).toMatchObject({ data: PNG_INPUT.data });
+    expect(request.body.input[2]).toMatchObject({ data: MASK_INPUT.data });
+  });
+
+  it('states the frame count and that the guide is layout only', () => {
+    const text = textOf(buildStripRequest({ ...base, frameCount: 6 }));
+    expect(text).toContain('A walk cycle');
+    expect(text).toContain('exactly 6 animation frames');
+    expect(text).toMatch(/layout guide only/i);
+    expect(text).not.toMatch(BACKDROP_WORDS);
+  });
+
+  it.each([3, 9, 4.5, Number.NaN])('rejects %s frames', (frameCount) => {
+    expect(() => buildStripRequest({ ...base, frameCount })).toThrow(RangeError);
+  });
+});
+
+describe('buildRepairRequest', () => {
+  it('sends the strip as base_image and the mask as mask, then the prompt', () => {
+    const request = buildRepairRequest({ prompt: 'Fix the raised paw', strip: PNG_INPUT, mask: MASK_INPUT });
+    expect(request).toMatchObject({ operation: 'repair', imageSize: '2K', referenceCount: 2 });
+    expect(request.body.input[0]).toMatchObject({
+      type: 'image',
+      data: PNG_INPUT.data,
+      annotations: [{ type: 'image_metadata', reference_type: 'base_image' }],
+    });
+    expect(request.body.input[1]).toMatchObject({
+      type: 'image',
+      data: MASK_INPUT.data,
+      annotations: [{ type: 'image_metadata', reference_type: 'mask' }],
+    });
+    expect(request.body.input[2]).toMatchObject({ type: 'text' });
+    expect(request.body.response_modalities).toEqual(['text', 'image']);
+    expect(request.body.response_format).toEqual({ type: 'image', mime_type: 'image/png', image_size: '2K' });
+  });
+
+  it('adds the anchor as an unannotated reference and counts it', () => {
+    const request = buildRepairRequest({
+      prompt: 'Fix it',
+      strip: PNG_INPUT,
+      mask: MASK_INPUT,
+      anchor: PNG_INPUT,
+      imageSize: '1K',
+    });
+    expect(request).toMatchObject({ referenceCount: 3, imageSize: '1K' });
+    expect(request.body.input[2]).toEqual({ type: 'image', mime_type: 'image/png', data: PNG_INPUT.data });
+    expect(textOf(request)).toContain('Image 3 is the character reference');
+  });
+});
+
+describe('imageInputFromDataUrl', () => {
+  it('splits a PNG data URL into mime type and raw base64', () => {
+    expect(imageInputFromDataUrl('data:image/png;base64,AAAA')).toEqual({ mimeType: 'image/png', data: 'AAAA' });
+  });
+
+  it.each(['data:image/gif;base64,AAAA', 'data:image/png,AAAA', 'not a url', 'data:image/png;base64,'])(
+    'rejects %s',
+    (value) => {
+      expect(() => imageInputFromDataUrl(value)).toThrow(TypeError);
+    },
+  );
+});

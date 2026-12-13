@@ -1,0 +1,192 @@
+import {
+  GEMINI_MODEL,
+  type AspectRatio,
+  type GeminiRequest,
+  type ImageInput,
+  type ImageInputItem,
+  type ImageSize,
+  type InputItem,
+  type InputMimeType,
+  type InteractionBody,
+  type ReferenceType,
+  type ThinkingLevel,
+} from './types';
+
+export const MAX_INPUT_IMAGES = 14;
+export const MAX_CHARACTER_REFERENCES = 4;
+export const MIN_STRIP_FRAMES = 4;
+export const MAX_STRIP_FRAMES = 8;
+
+const INPUT_MIME_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp'];
+
+/** Splits a `data:` URL into the raw base64 the API expects. */
+export function imageInputFromDataUrl(dataUrl: string): ImageInput {
+  const match = /^data:([a-zA-Z0-9.+/-]+);base64,(.+)$/s.exec(dataUrl);
+  const mimeType = match?.[1];
+  const data = match?.[2];
+  if (!mimeType || !data || !INPUT_MIME_TYPES.includes(mimeType)) {
+    throw new TypeError('Expected a base64 data URL of a PNG, JPEG or WebP image.');
+  }
+  return { mimeType: mimeType as InputMimeType, data };
+}
+
+function imageItem(image: ImageInput, referenceType?: ReferenceType): ImageInputItem {
+  const item: ImageInputItem = { type: 'image', mime_type: image.mimeType, data: image.data };
+  if (referenceType) item.annotations = [{ type: 'image_metadata', reference_type: referenceType }];
+  return item;
+}
+
+function textItem(text: string): InputItem {
+  return { type: 'text', text };
+}
+
+interface BodyOptions {
+  input: InputItem[];
+  imageSize: ImageSize;
+  thinkingLevel: ThinkingLevel;
+  aspectRatio?: AspectRatio;
+  transparent: boolean;
+  textAndImage?: boolean;
+}
+
+function buildBody(options: BodyOptions): InteractionBody {
+  const body: InteractionBody = {
+    model: GEMINI_MODEL,
+    input: options.input,
+    // Stored interactions are retained for 55 days; every call here is self-contained.
+    store: false,
+    generation_config: { thinking_level: options.thinkingLevel },
+    response_format: {
+      type: 'image',
+      ...(options.transparent ? { background: 'transparent' as const } : {}),
+      mime_type: 'image/png',
+      ...(options.aspectRatio ? { aspect_ratio: options.aspectRatio } : {}),
+      image_size: options.imageSize,
+    },
+  };
+  if (options.textAndImage) body.response_modalities = ['text', 'image'];
+  return body;
+}
+
+function assemble(
+  operation: GeminiRequest['operation'],
+  body: InteractionBody,
+  imageSize: ImageSize,
+): GeminiRequest {
+  const referenceCount = body.input.filter((item) => item.type === 'image').length;
+  if (referenceCount > MAX_INPUT_IMAGES) {
+    throw new RangeError(`A request carries at most ${MAX_INPUT_IMAGES} images, got ${referenceCount}.`);
+  }
+  return { operation, body, imageSize, referenceCount };
+}
+
+// Prompts describe only the subject: backdrop words ("checkerboard", "white background",
+// "transparent background") make the model paint a backdrop instead of leaving alpha empty.
+
+export interface AnchorRequestOptions {
+  prompt: string;
+  /** Up to four images of the same character, used as identity references. */
+  references?: ImageInput[];
+}
+
+/** One neutral full-body pose on transparency: the identity reference for every later call. */
+export function buildAnchorRequest({ prompt, references = [] }: AnchorRequestOptions): GeminiRequest {
+  if (references.length > MAX_CHARACTER_REFERENCES) {
+    throw new RangeError(`At most ${MAX_CHARACTER_REFERENCES} character references are allowed.`);
+  }
+  const lines = [
+    prompt.trim(),
+    'A single full-body character reference for a 2D game sprite: neutral relaxed standing pose, the whole figure visible with margin on every side, crisp silhouette edges, no cast shadow, no text.',
+  ];
+  if (references.length > 0) {
+    lines.push(
+      'The attached images show the character: keep the same design, proportions, palette and outline style.',
+    );
+  }
+  const body = buildBody({
+    input: [textItem(lines.join('\n')), ...references.map((image) => imageItem(image))],
+    imageSize: '1K',
+    thinkingLevel: 'medium',
+    aspectRatio: '1:1',
+    transparent: true,
+  });
+  return assemble('anchor', body, '1K');
+}
+
+/** Four frames fit a 4:1 canvas; five to eight use the 8:1 canvas. */
+export function stripAspectRatio(frameCount: number): '4:1' | '8:1' {
+  return frameCount <= 4 ? '4:1' : '8:1';
+}
+
+export interface StripRequestOptions {
+  /** What the animation shows, for example "a walk cycle". */
+  prompt: string;
+  frameCount: number;
+  anchor: ImageInput;
+  /** Locally drawn equal cells with one ground line, in the same aspect ratio as the output. */
+  layoutGuide: ImageInput;
+}
+
+/** One row of animation frames at 2K, with the approved anchor and the layout guide as references. */
+export function buildStripRequest({ prompt, frameCount, anchor, layoutGuide }: StripRequestOptions): GeminiRequest {
+  if (!Number.isInteger(frameCount) || frameCount < MIN_STRIP_FRAMES || frameCount > MAX_STRIP_FRAMES) {
+    throw new RangeError(`A strip holds ${MIN_STRIP_FRAMES} to ${MAX_STRIP_FRAMES} frames, got ${frameCount}.`);
+  }
+  const text = [
+    prompt.trim(),
+    'Image 1 is the approved character reference: keep the exact same design, proportions, palette and outline style in every frame.',
+    'Image 2 is a layout guide only: its equal cells and ground line show where each frame goes. Do not draw the guide, its cell borders or its ground line.',
+    `Draw exactly ${frameCount} animation frames in one horizontal row, one pose per cell, left to right. Keep the same scale and the same ground line in every frame, keep the whole figure inside its cell with margin, never let a frame overlap its neighbour, and add no text or labels.`,
+  ].join('\n');
+  const body = buildBody({
+    input: [textItem(text), imageItem(anchor), imageItem(layoutGuide)],
+    imageSize: '2K',
+    thinkingLevel: 'high',
+    aspectRatio: stripAspectRatio(frameCount),
+    transparent: true,
+  });
+  return assemble('strip', body, '2K');
+}
+
+export interface RepairRequestOptions {
+  /** What the repaired frame should show. */
+  prompt: string;
+  /** The opaque strip to edit. */
+  strip: ImageInput;
+  /** Lossless PNG, same pixel size as the strip: white marks the one cell to redraw, black is kept. */
+  mask: ImageInput;
+  anchor?: ImageInput;
+  imageSize?: ImageSize;
+}
+
+/** Masked edit over exactly one cell: pixels outside the mask are locked by the API. */
+export function buildRepairRequest({
+  prompt,
+  strip,
+  mask,
+  anchor,
+  imageSize = '2K',
+}: RepairRequestOptions): GeminiRequest {
+  const text = [
+    prompt.trim(),
+    'Image 1 is a strip of animation frames and image 2 is its mask: redraw only the masked cell.',
+    ...(anchor
+      ? ['Image 3 is the character reference: the redrawn frame must match its design, scale and ground line.']
+      : []),
+    'Leave everything outside the mask exactly as it is.',
+  ].join('\n');
+  const input = [
+    imageItem(strip, 'base_image'),
+    imageItem(mask, 'mask'),
+    ...(anchor ? [imageItem(anchor)] : []),
+    textItem(text),
+  ];
+  const body = buildBody({
+    input,
+    imageSize,
+    thinkingLevel: 'medium',
+    transparent: false,
+    textAndImage: true,
+  });
+  return assemble('repair', body, imageSize);
+}
