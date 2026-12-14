@@ -1,8 +1,10 @@
 import { decodeImage } from '../../image/decode';
+import { encodePng } from '../../export/png';
 import { rgbaHash } from '../../image/hash';
 import type { RgbaImage } from '../../image/rgba';
 import { alignClips } from '../align';
 import { alphaBounds, alphaStats } from '../alpha';
+import { drawLayoutGuide } from '../guide';
 import { extractFrames, sliceFrames, sliceStrip } from '../slice';
 import { toErrorPayload, type WorkerRequest, type WorkerResponse } from './protocol';
 
@@ -41,6 +43,14 @@ async function run(request: WorkerRequest): Promise<{ result: unknown; transfer:
       return { result: alphaBounds(request.payload.image), transfer: [] };
     case 'alphaStats':
       return { result: alphaStats(request.payload.image), transfer: [] };
+    case 'layoutGuide': {
+      const guide = drawLayoutGuide(request.payload.frameCount);
+      return { result: guide, transfer: buffersOf([guide.image]) };
+    }
+    case 'encodePng': {
+      const bytes = encodePng(request.payload.image);
+      return { result: { bytes }, transfer: [bytes.buffer] };
+    }
     default:
       throw new TypeError(`Unknown pipeline operation "${String((request as { op?: unknown }).op)}".`);
   }

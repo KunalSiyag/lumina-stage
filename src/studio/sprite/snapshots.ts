@@ -1,5 +1,7 @@
 import { useAnchorFlow } from './anchorFlow';
 import { useSprite } from './spriteStore';
+import { generationView, slicesSnapshot, stripSnapshot } from './stripSnapshot';
+import { useStripFlow } from './stripFlow';
 import type { AnchorCandidate, ApprovedAnchor, EditorClip } from './types';
 
 function imageView(entry: AnchorCandidate | ApprovedAnchor) {
@@ -49,6 +51,7 @@ export function projectSnapshot() {
 export function spriteSnapshot() {
   const state = useSprite.getState();
   const flow = useAnchorFlow.getState();
+  const stripFlow = useStripFlow.getState();
   const active = state.clips.find((clip) => clip.id === state.preview.activeClipId) ?? null;
   const { generation } = flow;
   return {
@@ -66,20 +69,10 @@ export function spriteSnapshot() {
       busy: flow.busy,
       importError: flow.importError,
       prompt: flow.prompt,
-      generation: {
-        busy: generation.status === 'running',
-        status: generation.status,
-        attempts: generation.attempts,
-        lastPrompt: generation.lastPrompt,
-        startedAt: generation.startedAt,
-        finishedAt: generation.finishedAt,
-        failure: generation.failure,
-      },
+      generation: generationView(generation),
     },
-    strip: state.strips.length
-      ? { sources: state.strips.map((strip) => ({ assetId: strip.assetId, sampleId: strip.sampleId ?? null, width: strip.image.width, height: strip.image.height, hash: strip.hash })) }
-      : null,
-    slices: null,
+    strip: stripSnapshot(state),
+    slices: slicesSnapshot(state),
     align: state.alignment,
     clips: state.clips.map(clipView),
     preview: {
@@ -90,6 +83,6 @@ export function spriteSnapshot() {
       loop: state.preview.loop,
     },
     history: { undoDepth: 0, redoDepth: 0 },
-    ledger: { projectId: state.projectId, attempts: generation.log },
+    ledger: { projectId: state.projectId, attempts: [...generation.log, ...stripFlow.generation.log].sort((a, b) => a.at - b.at) },
   };
 }

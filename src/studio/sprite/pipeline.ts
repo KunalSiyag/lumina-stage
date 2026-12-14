@@ -36,14 +36,20 @@ export async function inspectAnchor(image: RgbaImage): Promise<AnchorStats> {
 export type CandidateMeta = Pick<AnchorCandidate, 'source' | 'label'> & Partial<Pick<AnchorCandidate, 'sampleId' | 'fileName' | 'prompt'>>;
 
 /**
- * Decodes image bytes to exact straight RGBA in the worker and checks its alpha. The bytes are transferred
- * to the worker, so pass an array that owns its buffer.
+ * Decodes image bytes to exact straight RGBA and its hash in the worker. The bytes are transferred to the
+ * worker, so pass an array that owns its buffer. `use` finishes the sentence "...pixels <use> can use".
  */
-export async function candidateFromBytes(bytes: Uint8Array, meta: CandidateMeta): Promise<AnchorCandidate> {
-  const { image, hash } = await pipelineClient().call('decode', { bytes }, [bytes.buffer]);
-  if (image.width * image.height > MAX_ANCHOR_PIXELS) {
-    throw new RangeError(`The image is ${image.width} x ${image.height}, which is more than the 4096 x 4096 pixels an anchor can use.`);
+export async function decodeBytes(bytes: Uint8Array, use: string): Promise<{ image: RgbaImage; hash: string }> {
+  const decoded = await pipelineClient().call('decode', { bytes }, [bytes.buffer]);
+  if (decoded.image.width * decoded.image.height > MAX_ANCHOR_PIXELS) {
+    throw new RangeError(`The image is ${decoded.image.width} x ${decoded.image.height}, which is more than the 4096 x 4096 pixels ${use} can use.`);
   }
+  return decoded;
+}
+
+/** Decodes image bytes and checks the alpha of the result, for an anchor. */
+export async function candidateFromBytes(bytes: Uint8Array, meta: CandidateMeta): Promise<AnchorCandidate> {
+  const { image, hash } = await decodeBytes(bytes, 'an anchor');
   return { ...meta, image, hash, stats: await inspectAnchor(image), createdAt: Date.now() };
 }
 
@@ -52,4 +58,11 @@ export function bytesFromBase64(data: string): Uint8Array {
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
   return bytes;
+}
+
+/** Standard base64 of raw bytes (a request body carries images this way). */
+export function base64FromBytes(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
 }

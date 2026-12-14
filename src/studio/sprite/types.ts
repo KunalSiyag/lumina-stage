@@ -42,12 +42,24 @@ export interface ApprovedAnchor extends AnchorCandidate {
   approvedAt: number;
 }
 
-/** A strip image kept as imported; the slicer reads it, nothing rewrites it. */
+/** Where a strip came from. `sample-project` strips belong to the full sample sprite project. */
+export type StripOrigin = 'sample' | 'sample-project' | 'upload' | 'generated';
+
+/** A strip image kept exactly as imported or generated; the slicer reads it, nothing rewrites it. */
 export interface StripSource {
   assetId: string;
   sampleId?: string;
   image: RgbaImage;
+  /** SHA-256 of the native RGBA bytes, taken when the strip was decoded. */
   hash: string;
+  origin: StripOrigin;
+  /** Sample name, uploaded file name, or the animation prompt. */
+  label: string;
+  fileName?: string;
+  prompt?: string;
+  /** How many frames the strip should hold. The slicer compares it with what it finds; it never trims or pads to it. */
+  requestedCount: number;
+  createdAt: number;
 }
 
 /** A store `Clip` plus the aligned frame pixels its `frameAssetIds` will point at. */
@@ -71,6 +83,8 @@ export interface SpriteProjectState {
   anchorApprovals: number;
   candidate: AnchorCandidate | null;
   strips: StripSource[];
+  /** The strip shown in the strips step; null when there are no strips. */
+  activeStripId: string | null;
   clips: EditorClip[];
   alignment: AlignmentSettings;
   preview: PreviewSettings;

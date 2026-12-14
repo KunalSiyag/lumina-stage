@@ -1,10 +1,10 @@
 import { useState, useSyncExternalStore, type DragEvent } from 'react';
 import { estimateCostUsd, formatUsd, getGeminiState, subscribeGemini } from '../../shared/gemini';
-import { hrefFor } from '../router';
 import { useKeyStore } from '../state/keyStore';
 import { useUi } from '../state/ui';
 import { generateAnchor, importAnchorFile, loadFullSample, loadSampleAnchor } from './anchorActions';
 import { useAnchorFlow } from './anchorFlow';
+import { GenerationError } from './GenerationError';
 import { useSprite } from './spriteStore';
 
 function Busy({ children }: { children: string }) {
@@ -165,51 +165,21 @@ function GenerateSource({ disabled }: { disabled: boolean }) {
           </div>
         )}
         {failure && (
-          <div className="st-banner error" role="alert" data-testid="anchor-error" data-kind={failure.kind}>
-            <p data-testid="anchor-error-message">{failure.message}</p>
-            {failure.kind !== 'missing_key' && failure.kind !== 'busy' && (
-              <p className="st-mono st-fine" data-testid="anchor-error-meta">
-                Gemini
-                {failure.status !== null ? ` · HTTP ${failure.status}` : ''}
-                {failure.code ? ` · ${failure.code}` : ''}
-              </p>
-            )}
-            {failure.upstreamMessage && (
-              <p className="st-fine" data-testid="anchor-error-upstream">
-                Google said: {failure.upstreamMessage}
-              </p>
-            )}
-            {hasApproved && <p data-testid="anchor-error-kept">Your approved anchor was not changed.</p>}
-            <div className="st-row">
-              {(failure.kind === 'missing_key' || failure.kind === 'auth') && (
-                <button type="button" className="st-btn" data-testid="anchor-error-key" onClick={openKeyPanel}>
-                  Open the key panel
-                </button>
-              )}
-              {(failure.kind === 'missing_key' || failure.kind === 'quota' || failure.kind === 'auth') && (
-                <button
-                  type="button"
-                  className="st-btn"
-                  data-testid="anchor-error-sample"
-                  disabled={disabled}
-                  onClick={() => {
-                    dismissFailure();
-                    void loadSampleAnchor();
-                  }}
-                >
-                  Use the sample anchor instead
-                </button>
-              )}
-              {failure.kind === 'missing_key' && (
-                <a className="st-btn" href={hrefFor('/samples')} data-testid="anchor-error-library">
-                  Browse the sample library
-                </a>
-              )}
-              <button type="button" className="st-btn" data-testid="anchor-error-dismiss" onClick={dismissFailure}>
-                Dismiss
-              </button>
-            </div>
-          </div>
+          <GenerationError
+            prefix="anchor"
+            failure={failure}
+            kept={hasApproved ? 'Your approved anchor was not changed.' : null}
+            fallback={{
+              label: 'Use the sample anchor instead',
+              disabled,
+              onUse: () => {
+                dismissFailure();
+                void loadSampleAnchor();
+              },
+            }}
+            onOpenKey={openKeyPanel}
+            onDismiss={dismissFailure}
+          />
         )}
       </div>
     </section>

@@ -1,5 +1,4 @@
 import 'fake-indexeddb/auto';
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
@@ -9,10 +8,10 @@ import { setLedgerHook, type LedgerEntry } from '../../../../src/shared/gemini';
 import { App } from '../../../../src/studio/App';
 import { registerShellAutomation } from '../../../../src/studio/shell';
 import { useSprite } from '../../../../src/studio/sprite/spriteStore';
-import { stubDemoFetch } from '../../../fixtures/pipeline-worker';
 import { blank, fillRect, pngBytes, readPng } from '../../../fixtures/synthetic';
 import { OBJECT_SHAPED_429, jsonResponse } from '../../shared/gemini/helpers';
 import { resetStudio } from '../helpers';
+import { SENTINEL, interaction, sha256, stubCanvas, stubFetch } from './wizardHelpers';
 
 vi.mock('../../../../src/shared/pipeline/workers', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../../../src/shared/pipeline/workers')>();
@@ -20,8 +19,6 @@ vi.mock('../../../../src/shared/pipeline/workers', async (importOriginal) => {
   return { ...original, createPipelineClient: () => client() };
 });
 
-const GOOGLE = 'https://generativelanguage.googleapis.com/v1beta/interactions';
-const SENTINEL = 'contract-invalid-sentinel-key';
 const FIGURE_PATH = path.resolve(__dirname, '../../../fixtures/upload/anchor-figure.png');
 
 type Studio = Record<string, unknown>;
@@ -31,54 +28,14 @@ const sprite = () => studio().sprite as SpriteView;
 
 let ledger: LedgerEntry[];
 
-function stubCanvas() {
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ putImageData: vi.fn() } as unknown as CanvasRenderingContext2D);
-  if (typeof ImageData === 'undefined') {
-    vi.stubGlobal(
-      'ImageData',
-      class {
-        constructor(
-          readonly data: Uint8ClampedArray,
-          readonly width: number,
-          readonly height: number,
-        ) {}
-      },
-    );
-  }
-}
-
-/** Serves demo files like the keyless stub and sends Google calls to `google`. */
-function stubFetch(google: (init: RequestInit) => Promise<Response> = () => Promise.reject(new Error('Google must not be called'))) {
-  const { fetchMock: demo, urls } = stubDemoFetch();
-  const serveDemo = demo.getMockImplementation()!;
-  const googleCalls: { url: string; init: RequestInit }[] = [];
-  const fetchMock = vi.fn((input: string | URL | Request, init?: RequestInit) => {
-    if (String(input) === GOOGLE) {
-      googleCalls.push({ url: String(input), init: init ?? {} });
-      return google(init ?? {});
-    }
-    return serveDemo(input);
-  });
-  vi.stubGlobal('fetch', fetchMock);
-  return { fetchMock, googleCalls, urls };
-}
-
 function figureFile(name = 'anchor-figure.png'): File {
   return new File([new Uint8Array(fs.readFileSync(FIGURE_PATH))], name, { type: 'image/png' });
-}
-
-function sha256(image: { data: Uint8ClampedArray }): string {
-  return crypto.createHash('sha256').update(image.data).digest('hex');
 }
 
 function pngBase64(): string {
   const image = blank(8, 8);
   fillRect(image, 2, 1, 4, 6, [200, 60, 40, 255]);
   return Buffer.from(pngBytes(image)).toString('base64');
-}
-
-function interaction(data: string) {
-  return { id: 'v1_ok', status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'image', data, mime_type: 'image/png' }] }] };
 }
 
 async function chooseSample() {
@@ -120,7 +77,8 @@ describe('sprite wizard shell', () => {
     expect(steps.getAllByRole('listitem')).toHaveLength(6);
     expect(screen.getByTestId('wizard-step-anchor')).toHaveAttribute('data-state', 'current');
     expect(within(screen.getByTestId('wizard-step-anchor')).getByRole('button')).toHaveAttribute('aria-current', 'step');
-    expect(screen.getByTestId('wizard-step-strips')).toHaveAttribute('data-state', 'upcoming');
+    expect(screen.getByTestId('wizard-step-strips')).toHaveAttribute('data-state', 'available');
+    expect(screen.getByTestId('wizard-step-slice')).toHaveAttribute('data-state', 'upcoming');
     expect(screen.getByTestId('anchor-preview')).toHaveAttribute('data-kind', 'empty');
     expect(screen.getByTestId('sprite-project-id')).toHaveTextContent(useSprite.getState().projectId);
     expect(studio().project).toMatchObject({ id: useSprite.getState().projectId, kind: 'sprite', clipCount: 0, saved: false });

@@ -1,20 +1,12 @@
-import {
-  GeminiError,
-  buildAnchorRequest,
-  describeGeminiError,
-  generate,
-} from '../../shared/gemini';
+import { GeminiError, buildAnchorRequest, generate } from '../../shared/gemini';
 import { SAMPLE_ANCHOR_ID } from '../samples/sampleProject';
 import { sampleUrl } from '../samples/manifest';
 import { useSampleProject } from '../samples/sampleProjectStore';
 import { useSamples } from '../samples/samplesStore';
-import { useAnchorFlow, type AnchorFailure, type GenerationAttempt, type LocalWork } from './anchorFlow';
+import { useAnchorFlow, type LocalWork } from './anchorFlow';
+import { asGeminiError, attemptFrom, failureFrom, messageOf, type GenerationAttempt, type GenerationFailure } from './failure';
 import { MAX_ANCHOR_BYTES, bytesFromBase64, candidateFromBytes, inspectAnchor } from './pipeline';
 import { useSprite } from './spriteStore';
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 /** Runs one local import. Only one runs at a time, and a failure shows its reason and changes nothing else. */
 async function runLocal(work: LocalWork, task: () => Promise<void>): Promise<void> {
@@ -81,31 +73,6 @@ export function importAnchorFile(file: File): Promise<void> {
   });
 }
 
-function failureFrom(error: GeminiError): AnchorFailure {
-  return {
-    kind: error.kind,
-    status: error.status,
-    code: error.code,
-    message:
-      error.kind === 'missing_key'
-        ? 'Generating needs a Google Gemini API key, and none is saved in this browser. Nothing was sent to Google.'
-        : describeGeminiError(error),
-    upstreamMessage: error.kind === 'missing_key' || error.kind === 'busy' ? null : error.upstreamMessage,
-    noPaidAccess: error.noPaidAccess,
-  };
-}
-
-function attemptFrom(error: GeminiError | null, status: number | null, code: string | null): GenerationAttempt {
-  return {
-    operation: 'anchor',
-    at: Date.now(),
-    outcome: error ? error.kind : 'ok',
-    status,
-    code,
-    reachedNetwork: error === null || (error.kind !== 'missing_key' && error.kind !== 'busy'),
-  };
-}
-
 /**
  * One user-pressed Generate or Regenerate: a single priced call through the shared client, tagged with the
  * project id so the ledger entry links to this project. A success only stages a candidate; a failure leaves
@@ -136,7 +103,7 @@ export async function generateAnchor(prompt: string): Promise<void> {
     },
   }));
 
-  const finish = (patch: { status: 'succeeded' | 'failed'; failure: AnchorFailure | null }, attempt: GenerationAttempt) =>
+  const finish = (patch: { status: 'succeeded' | 'failed'; failure: GenerationFailure | null }, attempt: GenerationAttempt) =>
     flow.setState((state) => ({
       generation: { ...state.generation, ...patch, finishedAt: Date.now(), log: [...state.generation.log, attempt] },
     }));
@@ -155,12 +122,9 @@ export async function generateAnchor(prompt: string): Promise<void> {
       });
     }
     useSprite.getState().stageCandidate(candidate);
-    finish({ status: 'succeeded', failure: null }, attemptFrom(null, result.ledger.httpStatus, null));
+    finish({ status: 'succeeded', failure: null }, attemptFrom('anchor', null));
   } catch (error) {
-    const failure =
-      error instanceof GeminiError
-        ? error
-        : new GeminiError('network', `Unexpected failure: ${messageOf(error)}`, { code: 'network', cause: error });
-    finish({ status: 'failed', failure: failureFrom(failure) }, attemptFrom(failure, failure.status, failure.code));
+    const failure = failureFrom(asGeminiError(error));
+    finish({ status: 'failed', failure }, attemptFrom('anchor', failure));
   }
 }

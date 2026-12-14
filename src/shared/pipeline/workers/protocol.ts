@@ -1,6 +1,7 @@
 import type { Box, RgbaImage } from '../../image/rgba';
 import type { AlignOptions, AlignResult } from '../align';
 import type { AlphaStats } from '../alpha';
+import type { LayoutGuide } from '../guide';
 import type { SliceOptions, SliceResult } from '../slice';
 
 /** Every operation the pipeline worker offers, with the payload it takes and the value it resolves to. */
@@ -14,6 +15,10 @@ export interface WorkerOps {
   bounds: { payload: { image: RgbaImage }; result: Box | null };
   /** Alpha census of one image (transparent, soft, solid, content pixels and the content box), for example to vet an uploaded anchor. */
   alphaStats: { payload: { image: RgbaImage }; result: AlphaStats };
+  /** The layout reference for a strip request: equal cells and one ground line, drawn in the strip's aspect ratio. */
+  layoutGuide: { payload: { frameCount: number }; result: LayoutGuide };
+  /** Lossless 8-bit RGBA PNG of one image, so a request carries exactly the pixels the project holds. */
+  encodePng: { payload: { image: RgbaImage }; result: { bytes: Uint8Array<ArrayBuffer> } };
 }
 
 export type WorkerOp = keyof WorkerOps;

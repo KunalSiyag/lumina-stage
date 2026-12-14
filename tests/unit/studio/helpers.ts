@@ -5,6 +5,7 @@ import { resetAutomation } from '../../../src/studio/automation';
 import { useSampleProject } from '../../../src/studio/samples/sampleProjectStore';
 import { DEFAULT_ANCHOR_PROMPT, idleGeneration, useAnchorFlow } from '../../../src/studio/sprite/anchorFlow';
 import { useSprite } from '../../../src/studio/sprite/spriteStore';
+import { DEFAULT_FRAME_COUNT, DEFAULT_STRIP_PROMPT, useStripFlow } from '../../../src/studio/sprite/stripFlow';
 import { useSamples } from '../../../src/studio/samples/samplesStore';
 import { useKeyStore } from '../../../src/studio/state/keyStore';
 import { useTestGeneration } from '../../../src/studio/state/testGeneration';
@@ -25,6 +26,18 @@ export function resetStudio(): void {
   useSampleProject.setState({ status: 'idle', error: null, project: null });
   useSprite.getState().reset();
   useAnchorFlow.setState({ busy: null, importError: null, promptNotice: null, prompt: DEFAULT_ANCHOR_PROMPT, generation: idleGeneration() });
+  useStripFlow.setState({
+    busy: null,
+    importError: null,
+    notice: null,
+    promptNotice: null,
+    prompt: DEFAULT_STRIP_PROMPT,
+    frameCount: DEFAULT_FRAME_COUNT,
+    generation: idleGeneration(),
+    slices: {},
+    guide: null,
+    lastRequest: null,
+  });
 }
 
 /** A fetch stub that answers the sample manifest and fails any other request loudly. */

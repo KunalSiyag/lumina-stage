@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { getGeminiState, subscribeGemini } from '../../shared/gemini';
 import { useAnchorFlow } from './anchorFlow';
 import { useSprite } from './spriteStore';
+import { useStripFlow } from './stripFlow';
 
 /** Name, id and a way to start over for the project in progress. */
 export function ProjectBar() {
@@ -10,13 +11,16 @@ export function ProjectBar() {
   const origin = useSprite((state) => state.origin);
   const setName = useSprite((state) => state.setName);
   const reset = useSprite((state) => state.reset);
-  const hasWork = useSprite((state) => state.anchor !== null || state.candidate !== null || state.clips.length > 0);
-  const busy = useAnchorFlow((state) => state.busy !== null || state.generation.status === 'running');
+  const hasWork = useSprite((state) => state.anchor !== null || state.candidate !== null || state.strips.length > 0 || state.clips.length > 0);
+  const anchorBusy = useAnchorFlow((state) => state.busy !== null || state.generation.status === 'running');
+  const stripBusy = useStripFlow((state) => state.busy !== null || state.generation.status === 'running');
+  const busy = anchorBusy || stripBusy;
   const gemini = useSyncExternalStore(subscribeGemini, getGeminiState);
 
   function startOver() {
     reset();
     useAnchorFlow.getState().reset();
+    useStripFlow.getState().reset();
   }
 
   return (

@@ -215,6 +215,177 @@ button.st-step-body {
   line-height: 1.55;
 }
 
+/* ---- Strips step ---- */
+.st-strips {
+  grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
+}
+.st-strip-workbench {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.st-strip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.st-strip-item {
+  display: grid;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.st-strip-item:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+}
+.st-strip-item[data-active='true'] {
+  border-color: var(--amber);
+}
+.st-strip-item[data-status='mismatch'] .st-mono {
+  color: var(--amber);
+}
+.st-strip-item-label {
+  font-size: 12px;
+  font-weight: 500;
+}
+.st-strip-view {
+  min-width: 0;
+  padding: 14px 16px 16px;
+}
+.st-strip-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 120px;
+  margin-bottom: 12px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.st-strip-frame {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  line-height: 0;
+}
+.st-strip-canvas {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  max-height: 46vh;
+  height: auto;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.st-strip-boxes {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.st-strip-boxes rect {
+  fill: rgba(245, 165, 36, 0.08);
+  stroke: var(--amber);
+  stroke-width: 1.5;
+}
+.st-strip-empty {
+  margin: 0;
+}
+.st-strip-count {
+  display: grid;
+  gap: 4px;
+  max-width: 220px;
+  margin: 4px 0 10px;
+}
+.st-strip-requested {
+  width: 88px;
+}
+.st-strip-status {
+  min-height: 20px;
+}
+.st-slice-message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px;
+}
+.st-strip-cells {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.st-strip-cell {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  min-width: 0;
+}
+.st-strip-cell-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.st-strip-cell-canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.st-strip-request {
+  grid-template-columns: 52px minmax(0, 1fr);
+  margin-top: 10px;
+}
+.st-guide {
+  margin: 10px 0 0;
+}
+.st-guide-frame {
+  position: relative;
+  line-height: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.st-guide-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.st-guide-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.st-guide-divider {
+  stroke: #5b6577;
+  stroke-width: 1.5;
+}
+.st-guide-ground {
+  stroke: #e11d48;
+  stroke-width: 2;
+}.st-guide figcaption {
+  margin-top: 6px;
+}
+
 .st-banner a.st-btn {
   color: var(--text-muted);
   text-decoration: none;
@@ -224,7 +395,8 @@ button.st-step-body {
 }
 
 @media (max-width: 900px) {
-  .st-anchor {
+  .st-anchor,
+  .st-strips {
     grid-template-columns: minmax(0, 1fr);
   }
   .st-anchor-preview {

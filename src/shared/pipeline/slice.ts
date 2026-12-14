@@ -122,7 +122,8 @@ function newGroup(component: Component): Group {
   return { ...extent, labels: [component.id], members: [extent] };
 }
 
-function describeResult(requested: number | null, found: number): { status: SliceStatus; message: string } {
+/** The status and plain-text message for `found` figures against a `requested` count (`null` = no request). */
+export function describeResult(requested: number | null, found: number): { status: SliceStatus; message: string } {
   if (found === 0) return { status: 'empty', message: requested === null ? 'found 0' : `requested ${requested}, found 0` };
   if (requested !== null && requested !== found) return { status: 'mismatch', message: `requested ${requested}, found ${found}` };
   return { status: 'match', message: `found ${found}` };
