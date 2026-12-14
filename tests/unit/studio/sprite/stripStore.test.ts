@@ -105,7 +105,12 @@ describe('the strip automation surface', () => {
       guide: null,
       generation: { busy: false, status: 'idle', attempts: 0, failure: null },
     });
-    expect(view.slices).toEqual({ activeId: null, active: null, items: [] });
+    expect(view.slices).toMatchObject({
+      activeId: null,
+      active: null,
+      items: [],
+      editor: { targetKind: null, targetId: null, stripAssetId: null, draftBoxes: [], selectedIndex: null, tool: 'select', dirty: false, busy: false, error: null },
+    });
     expect(view.ledger.attempts).toEqual([]);
   });
 

@@ -66,6 +66,18 @@ export interface StripSource {
 export interface EditorClip extends Clip {
   frames: RgbaImage[];
   frameHashes: string[];
+  /** Un-aligned source frames kept in memory so changing alignment settings never re-resamples aligned pixels. */
+  sourceFrames?: RgbaImage[];
+  /** Strip-wide uniform scale factor applied by the aligner. */
+  scale?: number;
+  /** Clip height mapped to the anchor's visible height. */
+  referenceHeight?: number;
+  /** Lowest visible row (alpha >= 16) in each aligned frame, or -1 for an empty frame. */
+  footYs?: number[];
+  /** Scaled visible height of each aligned frame. */
+  outputHeights?: number[];
+  /** Baseline row of the shared cell on which feet rest. */
+  baselineY?: number;
 }
 
 export type WizardStepId = 'anchor' | 'strips' | 'slice' | 'preview' | 'repair' | 'export';

@@ -1,5 +1,7 @@
 import { rgbaHash } from '../../shared/image/hash';
-import { describeResult, type SliceResult } from '../../shared/pipeline/slice';
+import type { Box } from '../../shared/image/rgba';
+import { describeResult, resolveBoxes, validateBoxes, type SliceResult } from '../../shared/pipeline/slice';
+import { cloneBoxes } from './boxOps';
 import { messageOf } from './failure';
 import { pipelineClient } from './pipeline';
 import { useSprite } from './spriteStore';
@@ -24,7 +26,17 @@ export async function runSlicer(assetId: string): Promise<void> {
   const strip = useSprite.getState().strips.find((entry) => entry.assetId === assetId);
   if (!strip || inFlight.has(assetId)) return;
   inFlight.add(assetId);
-  setSlice(assetId, { state: 'running', result: null, frames: [], frameHashes: [], alpha: null, error: null });
+  setSlice(assetId, {
+    state: 'running',
+    result: null,
+    autoFrames: [],
+    autoFrameHashes: [],
+    manualBoxes: null,
+    frames: [],
+    frameHashes: [],
+    alpha: null,
+    error: null,
+  });
   try {
     const client = pipelineClient();
     const [{ result, frames }, alpha] = await Promise.all([
@@ -37,24 +49,125 @@ export async function runSlicer(assetId: string): Promise<void> {
       useStripFlow.setState((state) => ({ slices: Object.fromEntries(Object.entries(state.slices).filter(([id]) => id !== assetId)) }));
       return;
     }
-    setSlice(assetId, { state: 'ready', result: withRequested(result, current.requestedCount), frames, frameHashes, alpha, error: null });
+    setSlice(assetId, {
+      state: 'ready',
+      result: withRequested(result, current.requestedCount),
+      autoFrames: frames,
+      autoFrameHashes: frameHashes,
+      manualBoxes: null,
+      frames,
+      frameHashes,
+      alpha,
+      error: null,
+    });
   } catch (error) {
-    setSlice(assetId, { state: 'failed', result: null, frames: [], frameHashes: [], alpha: null, error: messageOf(error) });
+    setSlice(assetId, {
+      state: 'failed',
+      result: null,
+      autoFrames: [],
+      autoFrameHashes: [],
+      manualBoxes: null,
+      frames: [],
+      frameHashes: [],
+      alpha: null,
+      error: messageOf(error),
+    });
   } finally {
     inFlight.delete(assetId);
   }
 }
 
-/** Slices a strip the first time it is shown; a strip that already has a slice state (even a failed one) is left alone. */
+/**
+ * Applies user-entered manual boxes verbatim (exact coordinates and exact order) by cropping frames in the
+ * worker with `extractFrames`. Automatic slicer results stay intact for Reset; re-slicing is never forced.
+ */
+export async function applyStripManualBoxes(assetId: string, boxes: readonly Box[]): Promise<void> {
+  const strip = useSprite.getState().strips.find((entry) => entry.assetId === assetId);
+  if (!strip) throw new Error('That strip is no longer in the project.');
+  const copied = cloneBoxes(boxes);
+  if (copied.length === 0) throw new RangeError('Add at least one box before applying.');
+  const issues = validateBoxes(copied, strip.image.width, strip.image.height);
+  if (issues.length > 0) throw new RangeError(`Box ${issues[0]!.index + 1}: ${issues[0]!.message}`);
+
+  const client = pipelineClient();
+  const existing = useStripFlow.getState().slices[assetId];
+  const [frames, alpha] = await Promise.all([
+    client.call('extractFrames', { image: strip.image, boxes: copied }),
+    existing?.alpha ? Promise.resolve(existing.alpha) : client.call('alphaStats', { image: strip.image }),
+  ]);
+  const frameHashes = await Promise.all(frames.map(rgbaHash));
+  const autoResult: SliceResult = existing?.result ?? {
+    boxes: [],
+    requested: strip.requestedCount,
+    found: 0,
+    ...describeResult(strip.requestedCount, 0),
+    rows: 0,
+    specksDropped: 0,
+    partsMerged: 0,
+    strays: 0,
+    joinDistance: 0,
+    speckArea: 0,
+  };
+  setSlice(assetId, {
+    state: 'ready',
+    result: autoResult,
+    autoFrames: existing?.autoFrames ?? [],
+    autoFrameHashes: existing?.autoFrameHashes ?? [],
+    manualBoxes: copied,
+    frames,
+    frameHashes,
+    alpha,
+    error: null,
+  });
+}
+
+/** Clears manual boxes on one strip and restores the automatic slicer's boxes and frames immediately. */
+export function resetStripManualBoxes(assetId: string): void {
+  const existing = useStripFlow.getState().slices[assetId];
+  if (!existing || existing.manualBoxes === null) return;
+  setSlice(assetId, {
+    ...existing,
+    manualBoxes: null,
+    frames: existing.autoFrames,
+    frameHashes: existing.autoFrameHashes,
+  });
+}
+
+/** Slices a strip the first time it is shown; a strip that already has a slice state (including manual boxes) is left alone. */
 export function ensureSlice(assetId: string): Promise<void> {
   if (useStripFlow.getState().slices[assetId]) return Promise.resolve();
   return runSlicer(assetId);
 }
 
-/** The slice of one strip as the page and the automation surface read it: the requested count always comes from the strip. */
-export function sliceView(assetId: string): (SliceState & { result: SliceResult | null }) | null {
+export interface EffectiveSliceView extends SliceState {
+  mode: 'auto' | 'manual';
+  autoBoxes: Box[];
+  /** Effective result: boxes and count reflect manualBoxes when applied, judged against the strip's requested count. */
+  result: SliceResult | null;
+}
+
+/** The slice of one strip as the page and the automation surface read it: manual boxes override verbatim when applied. */
+export function sliceView(assetId: string): EffectiveSliceView | null {
   const slice = useStripFlow.getState().slices[assetId];
   const strip = useSprite.getState().strips.find((entry) => entry.assetId === assetId);
   if (!slice || !strip) return null;
-  return slice.result ? { ...slice, result: withRequested(slice.result, strip.requestedCount) } : slice;
+  if (!slice.result) {
+    return { ...slice, mode: slice.manualBoxes !== null ? 'manual' : 'auto', autoBoxes: [], result: null };
+  }
+  const autoBoxes = cloneBoxes(slice.result.boxes);
+  const effectiveBoxes = resolveBoxes(autoBoxes, slice.manualBoxes);
+  const found = effectiveBoxes.length;
+  const result: SliceResult = {
+    ...slice.result,
+    boxes: effectiveBoxes,
+    requested: strip.requestedCount,
+    found,
+    ...describeResult(strip.requestedCount, found),
+  };
+  return {
+    ...slice,
+    mode: slice.manualBoxes !== null ? 'manual' : 'auto',
+    autoBoxes,
+    result,
+  };
 }

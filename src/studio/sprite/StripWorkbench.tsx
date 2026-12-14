@@ -1,8 +1,9 @@
 import { RgbaCanvas } from '../components/RgbaCanvas';
+import { openStripInEditor } from './editorActions';
 import { useSprite } from './spriteStore';
 import { WIZARD_STEPS } from './steps';
 import { useStripFlow } from './stripFlow';
-import { runSlicer, withRequested } from './stripSlicing';
+import { runSlicer, sliceView } from './stripSlicing';
 import type { StripOrigin, StripSource } from './types';
 
 const ORIGIN_LABEL: Record<StripOrigin, string> = {
@@ -20,13 +21,13 @@ function count(value: number): string {
 
 function StripList({ strips, activeId }: { strips: StripSource[]; activeId: string | null }) {
   const select = useSprite((state) => state.selectStrip);
-  const slices = useStripFlow((state) => state.slices);
+  useStripFlow((state) => state.slices);
   if (strips.length < 2) return null;
   return (
     <ul className="st-strip-list" aria-label="Strips in this project" data-testid="strip-list">
       {strips.map((strip) => {
-        const slice = slices[strip.assetId];
-        const result = slice?.result ? withRequested(slice.result, strip.requestedCount) : null;
+        const slice = sliceView(strip.assetId);
+        const result = slice?.result ?? null;
         return (
           <li key={strip.assetId}>
             <button
@@ -52,12 +53,13 @@ function StripList({ strips, activeId }: { strips: StripSource[]; activeId: stri
 }
 
 function ActiveStrip({ strip }: { strip: StripSource }) {
-  const slice = useStripFlow((state) => state.slices[strip.assetId]);
+  useStripFlow((state) => state.slices[strip.assetId]);
+  const slice = sliceView(strip.assetId);
   const setRequested = useSprite((state) => state.setStripRequestedCount);
   const remove = useSprite((state) => state.removeStrip);
   const usedByClip = useSprite((state) => state.clips.some((clip) => clip.stripAssetId === strip.assetId));
   const sliceStepReady = WIZARD_STEPS.find((step) => step.id === 'slice')?.ready ?? false;
-  const result = slice?.result ? withRequested(slice.result, strip.requestedCount) : null;
+  const result = slice?.result ?? null;
   const frames = slice?.frames ?? [];
   const alpha = slice?.alpha ?? null;
 
@@ -177,6 +179,11 @@ function ActiveStrip({ strip }: { strip: StripSource }) {
               <span className={`st-chip ${result.status === 'match' ? 'ok' : 'amber'}`} data-testid="strip-slice-chip">
                 {result.status === 'match' ? 'Count matches' : result.status === 'empty' ? 'No frames found' : 'Count mismatch'}
               </span>{' '}
+              {slice?.mode === 'manual' && (
+                <span className="st-chip amber" data-testid="strip-manual-chip">
+                  Manual boxes
+                </span>
+              )}{' '}
               <span className="st-mono" data-testid="strip-slice-message">
                 {result.message}
               </span>
@@ -190,13 +197,27 @@ function ActiveStrip({ strip }: { strip: StripSource }) {
       </div>
 
       {result?.status === 'mismatch' && (
-        <p className="st-banner warn" role="status" data-testid="strip-mismatch">
-          The slicer found {result.found} {result.found === 1 ? 'figure' : 'figures'}, but {result.requested} {result.requested === 1 ? 'was' : 'were'} expected ({result.message}). It did
-          not invent a frame or drop one. If the number you entered is wrong, change it above.
-          {sliceStepReady
-            ? ' If the strip is right and the cut is wrong, correct the boxes by hand in the Slice and align step.'
-            : ' If the strip itself is wrong, generate or upload another one.'}
-        </p>
+        <div className="st-banner warn" role="status" data-testid="strip-mismatch">
+          <p>
+            The slicer found {result.found} {result.found === 1 ? 'figure' : 'figures'}, but {result.requested} {result.requested === 1 ? 'was' : 'were'} expected ({result.message}). It did
+            not invent a frame or drop one. If the number you entered is wrong, change it above.
+            {sliceStepReady
+              ? ' If the strip is right and the cut is wrong, correct the boxes by hand in the manual box editor.'
+              : ' If the strip itself is wrong, generate or upload another one.'}
+          </p>
+          {sliceStepReady && (
+            <div className="st-row">
+              <button
+                type="button"
+                className="st-btn-accent"
+                data-testid="strip-open-editor"
+                onClick={() => void openStripInEditor(strip.assetId)}
+              >
+                Edit boxes manually
+              </button>
+            </div>
+          )}
+        </div>
       )}
       {result?.status === 'empty' && (
         <p className="st-banner warn" role="status" data-testid="strip-empty">
@@ -225,6 +246,16 @@ function ActiveStrip({ strip }: { strip: StripSource }) {
       )}
 
       <div className="st-row">
+        {sliceStepReady && slice?.state === 'ready' && (
+          <button
+            type="button"
+            className="st-btn-accent"
+            data-testid="strip-to-slice"
+            onClick={() => void openStripInEditor(strip.assetId)}
+          >
+            Slice and align this strip
+          </button>
+        )}
         <button
           type="button"
           className="st-btn"

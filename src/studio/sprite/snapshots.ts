@@ -1,4 +1,6 @@
+import { resolveBoxes } from '../../shared/pipeline/slice';
 import { useAnchorFlow } from './anchorFlow';
+import { useEditorFlow } from './editorFlow';
 import { useSprite } from './spriteStore';
 import { generationView, slicesSnapshot, stripSnapshot } from './stripSnapshot';
 import { useStripFlow } from './stripFlow';
@@ -18,7 +20,15 @@ function imageView(entry: AnchorCandidate | ApprovedAnchor) {
   };
 }
 
+function footSpreadOf(footYs: readonly number[] | undefined): number | null {
+  if (!footYs) return null;
+  const visible = footYs.filter((y) => y >= 0);
+  if (visible.length === 0) return null;
+  return Math.max(...visible) - Math.min(...visible);
+}
+
 function clipView(clip: EditorClip) {
+  const first = clip.frames[0];
   return {
     id: clip.id,
     name: clip.name,
@@ -26,11 +36,19 @@ function clipView(clip: EditorClip) {
     loop: clip.loop,
     requestedCount: clip.requestedCount,
     frameCount: clip.frameAssetIds.length,
+    singleFrame: clip.frameAssetIds.length === 1,
     stripAssetId: clip.stripAssetId,
     boxes: clip.boxes,
     manualBoxes: clip.manualBoxes,
+    effectiveBoxes: resolveBoxes(clip.boxes, clip.manualBoxes),
     frameAssetIds: clip.frameAssetIds,
     frameHashes: clip.frameHashes,
+    cell: first ? { w: first.width, h: first.height } : null,
+    scale: clip.scale ?? null,
+    referenceHeight: clip.referenceHeight ?? null,
+    footYs: clip.footYs ?? [],
+    footSpread: footSpreadOf(clip.footYs),
+    outputHeights: clip.outputHeights ?? [],
   };
 }
 
@@ -52,8 +70,15 @@ export function spriteSnapshot() {
   const state = useSprite.getState();
   const flow = useAnchorFlow.getState();
   const stripFlow = useStripFlow.getState();
+  const editorFlow = useEditorFlow.getState();
   const active = state.clips.find((clip) => clip.id === state.preview.activeClipId) ?? null;
   const { generation } = flow;
+  const { alignment } = state;
+  const cell = alignment.cell;
+  const consistentCell =
+    state.clips.length === 0 ||
+    (cell !== null && state.clips.every((clip) => clip.frames.length > 0 && clip.frames.every((frame) => frame.width === cell.w && frame.height === cell.h)));
+
   return {
     step: state.step,
     projectId: state.projectId,
@@ -73,7 +98,15 @@ export function spriteSnapshot() {
     },
     strip: stripSnapshot(state),
     slices: slicesSnapshot(state),
-    align: state.alignment,
+    align: {
+      ...alignment,
+      pivotPx: cell ? { x: cell.w * alignment.pivot.x, y: cell.h * alignment.pivot.y } : null,
+      baselineY: cell ? cell.h - 1 - alignment.baselineOffset : null,
+      anchorHeight: state.anchor?.stats.bounds?.h ?? null,
+      busy: editorFlow.busy === 'align',
+      error: editorFlow.error,
+      consistentCell,
+    },
     clips: state.clips.map(clipView),
     preview: {
       clip: active?.name ?? null,

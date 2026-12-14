@@ -4,9 +4,11 @@ import { sampleUrl } from '../samples/manifest';
 import { useSampleProject } from '../samples/sampleProjectStore';
 import { useSamples } from '../samples/samplesStore';
 import { useAnchorFlow, type LocalWork } from './anchorFlow';
+import { useEditorFlow } from './editorFlow';
 import { asGeminiError, attemptFrom, failureFrom, messageOf, type GenerationAttempt, type GenerationFailure } from './failure';
 import { MAX_ANCHOR_BYTES, bytesFromBase64, candidateFromBytes, inspectAnchor } from './pipeline';
 import { useSprite } from './spriteStore';
+import { useStripFlow } from './stripFlow';
 
 /** Runs one local import. Only one runs at a time, and a failure shows its reason and changes nothing else. */
 async function runLocal(work: LocalWork, task: () => Promise<void>): Promise<void> {
@@ -50,6 +52,8 @@ export function loadFullSample(): Promise<void> {
   return runLocal('sample-project', async () => {
     const sample = await useSampleProject.getState().ensure();
     const stats = await inspectAnchor(sample.anchor.image);
+    useStripFlow.getState().reset();
+    useEditorFlow.getState().reset();
     useSprite.getState().adoptSampleProject(sample, stats);
   });
 }

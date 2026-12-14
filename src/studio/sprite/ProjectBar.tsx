@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { getGeminiState, subscribeGemini } from '../../shared/gemini';
 import { useAnchorFlow } from './anchorFlow';
+import { useEditorFlow } from './editorFlow';
 import { useSprite } from './spriteStore';
 import { useStripFlow } from './stripFlow';
 
@@ -14,13 +15,15 @@ export function ProjectBar() {
   const hasWork = useSprite((state) => state.anchor !== null || state.candidate !== null || state.strips.length > 0 || state.clips.length > 0);
   const anchorBusy = useAnchorFlow((state) => state.busy !== null || state.generation.status === 'running');
   const stripBusy = useStripFlow((state) => state.busy !== null || state.generation.status === 'running');
-  const busy = anchorBusy || stripBusy;
+  const editorBusy = useEditorFlow((state) => state.busy !== null);
+  const busy = anchorBusy || stripBusy || editorBusy;
   const gemini = useSyncExternalStore(subscribeGemini, getGeminiState);
 
   function startOver() {
     reset();
     useAnchorFlow.getState().reset();
     useStripFlow.getState().reset();
+    useEditorFlow.getState().reset();
   }
 
   return (

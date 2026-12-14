@@ -2,6 +2,7 @@ import '../sprite/sprite.css';
 import { PageHeader } from '../components/PageHeader';
 import { AnchorStep } from '../sprite/AnchorStep';
 import { ProjectBar } from '../sprite/ProjectBar';
+import { SliceAlignStep } from '../sprite/SliceAlignStep';
 import { useSprite } from '../sprite/spriteStore';
 import { StripStep } from '../sprite/StripStep';
 import { WizardSteps } from '../sprite/WizardSteps';
@@ -30,6 +31,7 @@ export function SpriteWizardPage({ projectId }: { projectId?: string }) {
       <WizardSteps />
       {step === 'anchor' && <AnchorStep />}
       {step === 'strips' && <StripStep />}
+      {step === 'slice' && <SliceAlignStep />}
     </div>
   );
 }

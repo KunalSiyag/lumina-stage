@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { RgbaImage } from '../../shared/image/rgba';
+import type { Box, RgbaImage } from '../../shared/image/rgba';
 import type { AlphaStats } from '../../shared/pipeline/alpha';
 import type { LayoutGuide } from '../../shared/pipeline/guide';
 import type { SliceResult } from '../../shared/pipeline/slice';
@@ -10,11 +10,17 @@ export const DEFAULT_FRAME_COUNT = 4;
 
 export type StripLocalWork = 'sample' | 'upload';
 
-/** What the slicer found in one strip. The strip's own pixels are never part of this and never change. */
+/** What the slicer (or manual box editor) found in one strip. The strip's own pixels are never part of this and never change. */
 export interface SliceState {
   state: 'running' | 'ready' | 'failed';
+  /** Original automatic slicer result, kept intact even when manual boxes override it. */
   result: SliceResult | null;
-  /** One native-pixel cell per box, in reading order. */
+  /** Original automatic slicer frames, kept so Reset to automatic needs no re-slice. */
+  autoFrames: RgbaImage[];
+  autoFrameHashes: string[];
+  /** Manual override applied verbatim (order included); null means automatic boxes are active. */
+  manualBoxes: Box[] | null;
+  /** Effective native-pixel cells in playback order (manual crops when set, else automatic). */
   frames: RgbaImage[];
   frameHashes: string[];
   /** Alpha census of the strip, to warn when it has no transparency. */
