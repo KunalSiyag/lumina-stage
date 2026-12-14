@@ -1,0 +1,206 @@
+/* Project Library and shared ProjectChooser. Tokens come from theme.css; every class is `st-` scoped. */
+
+.st-lib-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.st-lib-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(256px, 1fr));
+  gap: 14px;
+}
+
+.st-lib-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: border-color 0.14s ease, transform 0.14s ease;
+}
+.st-lib-card:hover {
+  border-color: var(--border-strong);
+}
+.st-lib-card.active {
+  border-color: var(--amber-line);
+  box-shadow: 0 0 0 1px var(--amber-line), 0 14px 40px rgba(0, 0, 0, 0.5);
+}
+
+.st-lib-thumb-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 188px;
+  padding: 12px;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  overflow: hidden;
+}
+.st-lib-thumb-btn:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+.st-lib-thumb {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.st-lib-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  padding: 12px 14px 14px;
+}
+.st-lib-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.st-lib-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+.st-lib-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.st-lib-id {
+  font-size: 10px;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+.st-lib-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.st-lib-confirm {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  border-radius: var(--radius-sm);
+  background: rgba(239, 68, 68, 0.1);
+}
+.st-lib-confirm p {
+  font-size: 11px;
+  color: #fecaca;
+  margin-bottom: 6px;
+}
+.st-lib-confirm .st-row {
+  margin: 0;
+}
+
+.st-lib-empty {
+  max-width: 620px;
+  padding: 22px 24px;
+}
+.st-lib-empty h2 {
+  margin-bottom: 6px;
+  font-size: 15px;
+  color: #fff;
+}
+
+/* ---- Shared ProjectChooser ---- */
+.st-chooser {
+  display: grid;
+  gap: 10px;
+}
+.st-chooser-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.st-chooser-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  gap: 8px;
+}
+.st-chooser-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+.st-chooser-item:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+}
+.st-chooser-item.selected {
+  border-color: var(--amber-line);
+  background: var(--amber-soft);
+}
+.st-chooser-item:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.st-chooser-thumb {
+  flex: 0 0 46px;
+  width: 46px;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.st-chooser-thumb img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+.st-chooser-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.st-chooser-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.st-chooser-sub {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+/* ---- ProjectBar actions ---- */
+.st-projectbar-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}

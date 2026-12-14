@@ -119,6 +119,7 @@ export async function applyStripManualBoxes(assetId: string, boxes: readonly Box
     alpha,
     error: null,
   });
+  useSprite.setState({ saved: false });
 }
 
 /** Clears manual boxes on one strip and restores the automatic slicer's boxes and frames immediately. */
@@ -131,6 +132,7 @@ export function resetStripManualBoxes(assetId: string): void {
     frames: existing.autoFrames,
     frameHashes: existing.autoFrameHashes,
   });
+  useSprite.setState({ saved: false });
 }
 
 /** Slices a strip the first time it is shown; a strip that already has a slice state (including manual boxes) is left alone. */

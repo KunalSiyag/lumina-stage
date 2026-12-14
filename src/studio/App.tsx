@@ -3,24 +3,43 @@ import { KeyPanel } from './components/KeyPanel';
 import { Nav } from './components/Nav';
 import { TopBar } from './components/TopBar';
 import { markReady } from './automation';
+import { bootstrapStudioProjects } from './library/projectActions';
 import { headingFor, pageFor } from './pages';
-import { useRoute } from './router';
+import { currentRoute, useRoute } from './router';
 import { useKeyStore } from './state/keyStore';
 
 const KEY_PROBE_LIMIT_MS = 2000;
+const RESTORE_LIMIT_MS = 10000;
 
-/** Ready means the first routed render is committed and the key source (dev proxy probe) is known. */
+/** Ready means the first routed render is committed, the key source is known, and any active saved project is restored. */
 function useReadySignal(): void {
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const limit = new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, KEY_PROBE_LIMIT_MS);
+    let keyTimer: ReturnType<typeof setTimeout> | undefined;
+    let restoreTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const keyLimit = new Promise<void>((resolve) => {
+      keyTimer = setTimeout(resolve, KEY_PROBE_LIMIT_MS);
     });
-    void Promise.race([useKeyStore.getState().refresh().catch(() => undefined), limit]).then(() => {
-      clearTimeout(timer);
+    const restoreLimit = new Promise<void>((resolve) => {
+      restoreTimer = setTimeout(resolve, RESTORE_LIMIT_MS);
+    });
+
+    const initial = currentRoute();
+    const routeProjectId = initial.name === 'sprites' ? initial.params.projectId : undefined;
+
+    void Promise.all([
+      Promise.race([useKeyStore.getState().refresh().catch(() => undefined), keyLimit]),
+      Promise.race([bootstrapStudioProjects(routeProjectId).catch(() => undefined), restoreLimit]),
+    ]).then(() => {
+      clearTimeout(keyTimer);
+      clearTimeout(restoreTimer);
       markReady();
     });
-    return () => clearTimeout(timer);
+
+    return () => {
+      clearTimeout(keyTimer);
+      clearTimeout(restoreTimer);
+    };
   }, []);
 }
 

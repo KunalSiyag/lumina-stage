@@ -76,6 +76,8 @@ export interface SpriteProject {
   settings: Record<string, JsonValue>;
   thumbnail: Blob;
   anchorAssetId: string | null;
+  /** Strip assets held by the project (including strips not yet turned into clips). */
+  stripAssetIds?: string[];
   clips: Clip[];
   alignment: AlignmentSettings;
   preview: PreviewSettings;

@@ -43,7 +43,7 @@ export const TOOLS: readonly ToolDef[] = [
     summary: 'Reopen the sprite projects you saved in this browser, with a thumbnail for each one.',
     group: 'workshop',
     sample: 'Saved on this device',
-    ready: false,
+    ready: true,
   },
   {
     slug: 'samples',

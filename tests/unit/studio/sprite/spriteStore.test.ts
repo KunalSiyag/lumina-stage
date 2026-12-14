@@ -108,16 +108,60 @@ describe('project editing state', () => {
     expect(useSprite.getState().anchor!.hash).toBe('keep');
   });
 
-  it('adopting the full sample project carries its id, anchor, strips, clips and alignment', () => {
-    useSprite.getState().adoptSampleProject(sampleProject(), STATS);
-    const state = useSprite.getState();
-    expect(state).toMatchObject({ projectId: 'proj-sample-1', name: 'Fox Mechanic sample', origin: 'sample-project', saved: false });
-    expect(state.anchor).toMatchObject({ source: 'sample-project', sampleId: 'fox-anchor', assetId: 'asset-anchor', hash: 'a'.repeat(64) });
-    expect(state.clips.map((clip) => clip.name)).toEqual(['idle', 'jump']);
-    expect(state.alignment.cell).toEqual({ w: 16, h: 32 });
-    expect(state.preview.activeClipId).toBe('clip-idle');
-    expect(projectSnapshot()).toMatchObject({ id: 'proj-sample-1', clipCount: 2, frameCount: 3 });
+  it('adopting the full sample project mints fresh ids without mutating the sample, so two projects never collide', () => {
+    const sample = sampleProject();
+    const originalSnapshot = {
+      id: sample.id,
+      anchorAssetId: sample.anchor.assetId,
+      stripAssetId: sample.strips[0]!.assetId,
+      clipIds: sample.clips.map((c) => c.id),
+      frameAssetIds: sample.clips.flatMap((c) => c.frameAssetIds),
+      activeClipId: sample.preview.activeClipId,
+    };
+
+    useSprite.getState().adoptSampleProject(sample, STATS);
+    const first = useSprite.getState();
+    expect(first.projectId).toMatch(/^proj-/);
+    expect(first.projectId).not.toBe(sample.id);
+    expect(first).toMatchObject({ name: 'Fox Mechanic sample', origin: 'sample-project', saved: false });
+    expect(first.anchor).toMatchObject({ source: 'sample-project', sampleId: 'fox-anchor', hash: 'a'.repeat(64) });
+    expect(first.anchor!.assetId).not.toBe(sample.anchor.assetId);
+    expect(first.strips[0]!.assetId).not.toBe(sample.strips[0]!.assetId);
+    expect(first.clips.map((clip) => clip.name)).toEqual(['idle', 'jump']);
+    expect(first.clips[0]!.stripAssetId).toBe(first.strips[0]!.assetId);
+    expect(first.clips[1]!.stripAssetId).toBe(first.strips[0]!.assetId);
+    expect(first.alignment.cell).toEqual({ w: 16, h: 32 });
+    expect(first.preview.activeClipId).toBe(first.clips[0]!.id);
+    expect(projectSnapshot()).toMatchObject({ id: first.projectId, clipCount: 2, frameCount: 3, saved: false });
     expect(spriteSnapshot().preview).toMatchObject({ clip: 'idle', fps: 8, playing: false });
+
+    // Adopting the same memoized sample a second time creates completely disjoint ids
+    useSprite.getState().adoptSampleProject(sample, STATS);
+    const second = useSprite.getState();
+    expect(second.projectId).not.toBe(first.projectId);
+    const firstAssets = new Set([first.anchor!.assetId, ...first.strips.map((s) => s.assetId), ...first.clips.flatMap((c) => c.frameAssetIds)]);
+    const secondAssets = [second.anchor!.assetId, ...second.strips.map((s) => s.assetId), ...second.clips.flatMap((c) => c.frameAssetIds)];
+    for (const id of secondAssets) expect(firstAssets.has(id)).toBe(false);
+
+    // Memoized sample object was not mutated
+    expect({
+      id: sample.id,
+      anchorAssetId: sample.anchor.assetId,
+      stripAssetId: sample.strips[0]!.assetId,
+      clipIds: sample.clips.map((c) => c.id),
+      frameAssetIds: sample.clips.flatMap((c) => c.frameAssetIds),
+      activeClipId: sample.preview.activeClipId,
+    }).toEqual(originalSnapshot);
+  });
+
+  it('markSaved preserves projectId and stamps saved state until the next edit', () => {
+    useSprite.getState().adoptSampleProject(sampleProject(), STATS);
+    const id = useSprite.getState().projectId;
+    useSprite.getState().markSaved({ name: 'Contract Hub Project', createdAt: 1000, updatedAt: 2000 });
+    expect(useSprite.getState()).toMatchObject({ projectId: id, name: 'Contract Hub Project', saved: true, createdAt: 1000, updatedAt: 2000 });
+    expect(projectSnapshot().saved).toBe(true);
+    useSprite.getState().setName('Edited Name');
+    expect(useSprite.getState().saved).toBe(false);
   });
 
   it('reset begins a new project with a new id and forgets the old work', () => {

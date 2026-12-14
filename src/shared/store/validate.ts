@@ -62,6 +62,12 @@ export function validateProject(project: Project): void {
     invalid('Project settings must be an object.');
   }
   if (project.anchorAssetId !== null && !isNonEmptyString(project.anchorAssetId)) invalid('Bad anchor asset id.');
+  if (
+    project.stripAssetIds !== undefined &&
+    (!Array.isArray(project.stripAssetIds) || !project.stripAssetIds.every(isNonEmptyString))
+  ) {
+    invalid('Project stripAssetIds must be an array of asset ids.');
+  }
 
   const { alignment, preview, clips } = project;
   const { cell, pivot } = alignment;
@@ -92,6 +98,7 @@ export function validateProject(project: Project): void {
 export function referencedAssetIds(project: Project): Set<string> {
   const ids = new Set<string>();
   if (project.anchorAssetId) ids.add(project.anchorAssetId);
+  for (const id of project.stripAssetIds ?? []) ids.add(id);
   for (const clip of project.clips) {
     if (clip.stripAssetId) ids.add(clip.stripAssetId);
     for (const id of clip.frameAssetIds) ids.add(id);

@@ -202,9 +202,28 @@ describe('integrity', () => {
     await saveProject(empty);
     expect((await getProject(project.id))?.alignment.cell).toBeNull();
   });
+
+  it('refuses invalid stripAssetIds', async () => {
+    const { project, assets } = buildProject();
+    await expectRefused(saveProject({ ...project, stripAssetIds: [''] }, { assets }), 'invalid');
+    expect(await storeCounts()).toEqual({ projects: 0, assets: 0 });
+  });
 });
 
 describe('prune', () => {
+  it('preserves unclipped stripAssetIds on prune and drops them once removed', async () => {
+    const { project, assets } = buildProject();
+    const extraStrip: AssetInput = { id: newAssetId(), kind: 'strip', blob: pngBlob(64, 16, 99), meta: { w: 64, h: 16 } };
+    const withUnclipped = { ...project, stripAssetIds: [project.clips[0]!.stripAssetId!, extraStrip.id] };
+
+    await saveProject(withUnclipped, { assets: [...assets, extraStrip], prune: true });
+    expect(await getAsset(extraStrip.id)).toBeDefined();
+
+    const withoutExtra = { ...withUnclipped, stripAssetIds: [project.clips[0]!.stripAssetId!] };
+    await saveProject(withoutExtra, { prune: true });
+    expect(await getAsset(extraStrip.id)).toBeUndefined();
+  });
+
   it('drops replaced anchor, strip and frame assets only when asked, never other kinds', async () => {
     const { project, assets } = buildProject();
     const sheet: AssetInput = { id: newAssetId(), kind: 'sheet', blob: pngBlob(8, 8, 3), meta: { w: 8, h: 8 } };

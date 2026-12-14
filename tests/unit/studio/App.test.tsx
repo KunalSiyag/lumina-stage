@@ -95,6 +95,16 @@ describe('hub shell', () => {
     expect(screen.queryByTestId('sprite-route-notice')).not.toBeInTheDocument();
   });
 
+  it('opens the Project Library on its route with a link back to the hub', async () => {
+    render(<App />);
+    await goto('#/library');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Project Library');
+    expect(screen.getByTestId('page-library')).toBeInTheDocument();
+    expect(screen.queryByTestId('tool-placeholder')).not.toBeInTheDocument();
+    expect(screen.getByTestId('link-hub')).toHaveAttribute('href', '#/');
+    expect(studio().route).toEqual({ path: '/library', name: 'library', params: {} });
+  });
+
   it('shows a not-found page with a link home instead of a blank view', async () => {
     render(<App />);
     await goto('#/nowhere');

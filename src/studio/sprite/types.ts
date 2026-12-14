@@ -89,6 +89,10 @@ export interface SpriteProjectState {
   origin: 'new' | 'sample-project';
   /** True once the project was written to IndexedDB and has not changed since. */
   saved: boolean;
+  /** True once this project exists in IndexedDB (even if edited since the last save). */
+  persisted: boolean;
+  createdAt: number | null;
+  updatedAt: number | null;
   step: WizardStepId;
   anchor: ApprovedAnchor | null;
   /** How many times an image was approved in this editing session (a replacement counts). */

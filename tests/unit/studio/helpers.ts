@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { vi } from 'vitest';
 import { resetAutomation } from '../../../src/studio/automation';
+import { useLibrary } from '../../../src/studio/library/libraryStore';
+import { useProjectPersistence } from '../../../src/studio/library/projectActions';
 import { useSampleProject } from '../../../src/studio/samples/sampleProjectStore';
 import { DEFAULT_ANCHOR_PROMPT, idleGeneration, useAnchorFlow } from '../../../src/studio/sprite/anchorFlow';
 import { useEditorFlow } from '../../../src/studio/sprite/editorFlow';
@@ -42,6 +44,8 @@ export function resetStudio(): void {
   });
   useEditorFlow.getState().reset();
   usePreviewFlow.getState().reset();
+  useLibrary.getState().reset();
+  useProjectPersistence.getState().reset();
 }
 
 /** A fetch stub that answers the sample manifest and fails any other request loudly. */

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { DEFAULT_ALIGNMENT, DEFAULT_PREVIEW } from '../../shared/store/projects';
-import { newAssetId, newProjectId } from '../../shared/store/ids';
+import { newAssetId, newClipId, newProjectId } from '../../shared/store/ids';
 import type { AlignmentSettings } from '../../shared/store/types';
 import type { SampleSpriteProject } from '../samples/sampleProject';
 import { cloneBoxes, validateClipName } from './boxOps';
@@ -36,8 +36,12 @@ interface SpriteActions {
   updateClipPlayback: (clipId: string, patch: { fps?: number; loop?: boolean }) => boolean;
   /** Reorders clips in the project (the order sheets, tags and ZIP entries use). */
   reorderClip: (fromIndex: number, toIndex: number) => boolean;
-  /** Replaces the project in progress with the full sample sprite project (anchor, strips, clips, alignment). */
+  /** Replaces the project in progress with a fresh-id copy of the sample sprite project. */
   adoptSampleProject: (sample: SampleSpriteProject, anchorStats: AnchorStats) => void;
+  /** Records that the current project was written to IndexedDB without changing its id. */
+  markSaved: (saved: { name: string; createdAt: number; updatedAt: number }) => void;
+  /** Replaces the working state with a saved project decoded from IndexedDB. */
+  hydrateProject: (state: Omit<SpriteProjectState, 'saved' | 'persisted' | 'candidate'>) => void;
   /** Starts a new, empty project with a fresh id. */
   reset: () => void;
 }
@@ -50,6 +54,9 @@ function emptyProject(): SpriteProjectState {
     name: DEFAULT_PROJECT_NAME,
     origin: 'new',
     saved: false,
+    persisted: false,
+    createdAt: null,
+    updatedAt: null,
     step: 'anchor',
     anchor: null,
     anchorApprovals: 0,
@@ -134,12 +141,16 @@ export const useSprite = create<SpriteStore>((set, get) => ({
   selectActiveClip(clipId) {
     const state = get();
     if (clipId === null) {
-      set({ preview: { ...state.preview, activeClipId: null } });
+      if (state.preview.activeClipId !== null) set({ preview: { ...state.preview, activeClipId: null }, saved: false });
       return;
     }
     const found = state.clips.find((clip) => clip.id === clipId);
     if (!found) return;
-    set({ preview: { activeClipId: found.id, fps: found.fps, loop: found.loop } });
+    const changed = state.preview.activeClipId !== found.id || state.preview.fps !== found.fps || state.preview.loop !== found.loop;
+    set({
+      preview: { activeClipId: found.id, fps: found.fps, loop: found.loop },
+      saved: changed ? false : state.saved,
+    });
   },
   renameClip(clipId, name) {
     const state = get();
@@ -178,12 +189,47 @@ export const useSprite = create<SpriteStore>((set, get) => ({
     return true;
   },
   adoptSampleProject(sample, anchorStats) {
+    const now = Date.now();
     const baselineY = sample.alignment.cell ? sample.alignment.cell.h - 1 - sample.alignment.baselineOffset : undefined;
+    // Mint fresh project, strip, clip and frame ids so saving two projects built from the memoized sample never collides.
+    const stripIdMap = new Map(sample.strips.map((strip) => [strip.assetId, newAssetId()]));
+    const clipIdMap = new Map(sample.clips.map((clip) => [clip.id, newClipId()]));
+    const strips: StripSource[] = sample.strips.map((strip) => ({
+      assetId: stripIdMap.get(strip.assetId)!,
+      sampleId: strip.sampleId,
+      image: strip.image,
+      hash: strip.hash,
+      origin: 'sample-project',
+      label: strip.sampleId,
+      requestedCount: sample.clips.find((clip) => clip.stripAssetId === strip.assetId)?.requestedCount ?? 4,
+      createdAt: now,
+    }));
+    const clips: EditorClip[] = sample.clips.map((clip) => ({
+      id: clipIdMap.get(clip.id)!,
+      name: clip.name,
+      stripAssetId: clip.stripAssetId ? (stripIdMap.get(clip.stripAssetId) ?? null) : null,
+      requestedCount: clip.requestedCount,
+      boxes: cloneBoxes(clip.boxes),
+      manualBoxes: clip.manualBoxes ? cloneBoxes(clip.manualBoxes) : null,
+      frameAssetIds: clip.frames.map(() => newAssetId()),
+      fps: clip.fps,
+      loop: clip.loop,
+      frames: [...clip.frames],
+      frameHashes: [...clip.frameHashes],
+      scale: clip.scale,
+      referenceHeight: clip.referenceHeight,
+      baselineY,
+    }));
+    const mappedActiveClipId = sample.preview.activeClipId ? (clipIdMap.get(sample.preview.activeClipId) ?? clips[0]?.id ?? null) : (clips[0]?.id ?? null);
+
     set((state) => ({
-      projectId: sample.id,
+      projectId: newProjectId(),
       name: sample.name,
       origin: 'sample-project',
       saved: false,
+      persisted: false,
+      createdAt: null,
+      updatedAt: null,
       anchor: {
         source: 'sample-project',
         label: sample.anchor.sampleId,
@@ -191,42 +237,31 @@ export const useSprite = create<SpriteStore>((set, get) => ({
         image: sample.anchor.image,
         hash: sample.anchor.hash,
         stats: anchorStats,
-        createdAt: Date.now(),
-        assetId: sample.anchor.assetId,
-        approvedAt: Date.now(),
+        createdAt: now,
+        assetId: newAssetId(),
+        approvedAt: now,
       },
       anchorApprovals: state.anchorApprovals + 1,
       candidate: null,
-      strips: sample.strips.map((strip) => ({
-        assetId: strip.assetId,
-        sampleId: strip.sampleId,
-        image: strip.image,
-        hash: strip.hash,
-        origin: 'sample-project' as const,
-        label: strip.sampleId,
-        requestedCount: sample.clips.find((clip) => clip.stripAssetId === strip.assetId)?.requestedCount ?? 4,
-        createdAt: Date.now(),
-      })),
-      activeStripId: sample.strips[0]?.assetId ?? null,
-      clips: sample.clips.map((clip) => ({
-        id: clip.id,
-        name: clip.name,
-        stripAssetId: clip.stripAssetId,
-        requestedCount: clip.requestedCount,
-        boxes: cloneBoxes(clip.boxes),
-        manualBoxes: clip.manualBoxes ? cloneBoxes(clip.manualBoxes) : null,
-        frameAssetIds: [...clip.frameAssetIds],
-        fps: clip.fps,
-        loop: clip.loop,
-        frames: [...clip.frames],
-        frameHashes: [...clip.frameHashes],
-        scale: clip.scale,
-        referenceHeight: clip.referenceHeight,
-        baselineY,
-      })),
+      strips,
+      activeStripId: strips[0]?.assetId ?? null,
+      clips,
       alignment: structuredClone(sample.alignment),
-      preview: { ...sample.preview },
+      preview: { ...sample.preview, activeClipId: mappedActiveClipId },
     }));
+  },
+  markSaved({ name, createdAt, updatedAt }) {
+    set({ name, createdAt, updatedAt, saved: true, persisted: true });
+  },
+  hydrateProject(next) {
+    set({
+      ...next,
+      saved: true,
+      persisted: true,
+      candidate: null,
+      alignment: structuredClone(next.alignment),
+      preview: { ...next.preview },
+    });
   },
   reset: () => set(emptyProject()),
 }));
