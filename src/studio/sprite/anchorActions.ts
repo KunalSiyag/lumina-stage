@@ -5,6 +5,7 @@ import { useSampleProject } from '../samples/sampleProjectStore';
 import { useSamples } from '../samples/samplesStore';
 import { useAnchorFlow, type LocalWork } from './anchorFlow';
 import { useEditorFlow } from './editorFlow';
+import { useExportFlow } from './exportFlow';
 import { asGeminiError, attemptFrom, failureFrom, messageOf, type GenerationAttempt, type GenerationFailure } from './failure';
 import { useLedgerStore } from './ledgerStore';
 import { MAX_ANCHOR_BYTES, bytesFromBase64, candidateFromBytes, inspectAnchor } from './pipeline';
@@ -59,6 +60,7 @@ export function loadFullSample(): Promise<void> {
     useEditorFlow.getState().reset();
     useRepairFlow.getState().reset();
     useRepairHistory.getState().reset();
+    useExportFlow.getState().reset();
     useSprite.getState().adoptSampleProject(sample, stats);
   });
 }

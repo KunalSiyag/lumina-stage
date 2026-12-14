@@ -1,6 +1,8 @@
 import { resolveBoxes } from '../../shared/pipeline/slice';
 import { useAnchorFlow } from './anchorFlow';
 import { useEditorFlow } from './editorFlow';
+import { scopedExportFlow } from './exportFlow';
+import { buildExportPlan, staleSheetCoupledKinds } from './exportPlan';
 import { persistedLedgerSnapshot } from './ledgerStore';
 import { clampFrameIndex } from './previewClock';
 import { usePreviewFlow } from './previewFlow';
@@ -170,10 +172,48 @@ export function spriteSnapshot() {
       generation: generationView(repairFlow.generation),
     },
     history: historySnapshot(),
+    export: exportSnapshot(state),
     ledger: {
       projectId: state.projectId,
       attempts: [...generation.log, ...stripFlow.generation.log, ...repairFlow.generation.log].sort((a, b) => a.at - b.at),
       persisted: persistedLedgerSnapshot(state.projectId),
     },
+  };
+}
+
+function exportSnapshot(state: ReturnType<typeof useSprite.getState>) {
+  const flow = scopedExportFlow(state.projectId);
+  const plan = buildExportPlan(state, {
+    customBaseName: flow.customBaseName,
+    columns: flow.columns,
+    selectedClipId: flow.selectedClipId,
+  });
+  const stale = staleSheetCoupledKinds(flow.completed, plan);
+  const completed: Record<string, (typeof flow.completed)[keyof typeof flow.completed]> = {};
+  for (const [kind, record] of Object.entries(flow.completed)) {
+    if (record) completed[kind] = { ...record };
+  }
+  return {
+    ready: plan.ready,
+    issue: plan.issue,
+    baseName: plan.baseName,
+    columns: plan.requestedColumns,
+    layout: plan.layout
+      ? { cols: plan.layout.columns, rows: plan.layout.rows, w: plan.layout.width, h: plan.layout.height }
+      : null,
+    totalFrames: plan.totalFrames,
+    metaImage: plan.metaImage,
+    clipOrder: plan.clipSummaries.map((entry) => entry.name),
+    selectedClipId: plan.selectedClip?.id ?? null,
+    selectedClipName: plan.selectedClip?.name ?? null,
+    filenames: { ...plan.filenames },
+    busy: flow.busyKind !== null,
+    busyKind: flow.busyKind,
+    consistentSheetAndJson: stale.length === 0,
+    staleSheetKinds: stale,
+    error: flow.error ? { ...flow.error } : null,
+    lastExport: flow.lastExport ? { ...flow.lastExport } : null,
+    completed,
+    downloadCount: flow.downloadCount,
   };
 }

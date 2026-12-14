@@ -6,6 +6,7 @@ import { openSavedProject, useProjectPersistence } from '../library/projectActio
 import { hrefFor } from '../router';
 import { AnchorStep } from '../sprite/AnchorStep';
 import { CostLedgerPanel } from '../sprite/CostLedgerPanel';
+import { ExportStep } from '../sprite/ExportStep';
 import { PreviewStep } from '../sprite/PreviewStep';
 import { ProjectBar } from '../sprite/ProjectBar';
 import { RepairStep } from '../sprite/RepairStep';
@@ -99,6 +100,7 @@ export function SpriteWizardPage({ projectId }: { projectId?: string }) {
       {step === 'slice' && <SliceAlignStep />}
       {step === 'preview' && <PreviewStep />}
       {step === 'repair' && <RepairStep />}
+      {step === 'export' && <ExportStep />}
       <CostLedgerPanel />
     </div>
   );

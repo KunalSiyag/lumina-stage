@@ -13,6 +13,7 @@ import { resolveBoxes } from '../../shared/pipeline/slice';
 import { hrefFor } from '../router';
 import { useAnchorFlow } from '../sprite/anchorFlow';
 import { useEditorFlow } from '../sprite/editorFlow';
+import { useExportFlow } from '../sprite/exportFlow';
 import { messageOf } from '../sprite/failure';
 import { useLedgerStore } from '../sprite/ledgerStore';
 import { usePreviewFlow } from '../sprite/previewFlow';
@@ -75,6 +76,7 @@ function applyHydratedProject(hydrated: HydratedSpriteProject): void {
   usePreviewFlow.getState().reset();
   useRepairFlow.getState().reset();
   useRepairHistory.getState().reset();
+  useExportFlow.getState().reset();
 
   useSprite.getState().hydrateProject(state);
   useStripFlow.setState({ slices });
@@ -238,6 +240,7 @@ export async function deleteSavedProject(projectId: string): Promise<boolean> {
       usePreviewFlow.getState().reset();
       useRepairFlow.getState().reset();
       useRepairHistory.getState().reset();
+      useExportFlow.getState().reset();
       useProjectPersistence.setState({
         lastSavedAt: null,
         missingAssetIds: [],
@@ -265,6 +268,7 @@ export async function startNewProject(options: { navigate?: boolean } = {}): Pro
   usePreviewFlow.getState().reset();
   useRepairFlow.getState().reset();
   useRepairHistory.getState().reset();
+  useExportFlow.getState().reset();
   useProjectPersistence.setState({
     error: null,
     notice: null,

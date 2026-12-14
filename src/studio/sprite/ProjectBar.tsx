@@ -7,6 +7,7 @@ import { canSaveProjectState } from '../library/projectCodec';
 import { hrefFor, useRoute } from '../router';
 import { useAnchorFlow } from './anchorFlow';
 import { useEditorFlow } from './editorFlow';
+import { useExportFlow } from './exportFlow';
 import { useRepairFlow } from './repairFlow';
 import { useSprite } from './spriteStore';
 import { useStripFlow } from './stripFlow';
@@ -24,10 +25,11 @@ export function ProjectBar() {
   const stripBusy = useStripFlow((state) => state.busy !== null || state.generation.status === 'running');
   const editorBusy = useEditorFlow((state) => state.busy !== null);
   const repairBusy = useRepairFlow((state) => state.busy !== null || state.generation.status === 'running');
+  const exportBusy = useExportFlow((state) => state.busyKind !== null);
   const saving = useProjectPersistence((state) => state.saving);
   const loading = useProjectPersistence((state) => state.loading);
   const libraryCount = useLibrary((state) => state.items.length);
-  const busy = anchorBusy || stripBusy || editorBusy || repairBusy || saving || loading;
+  const busy = anchorBusy || stripBusy || editorBusy || repairBusy || exportBusy || saving || loading;
   const gemini = useSyncExternalStore(subscribeGemini, getGeminiState);
 
   const statusText = saving

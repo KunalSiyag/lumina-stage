@@ -7,6 +7,8 @@ import { useProjectPersistence } from '../../../src/studio/library/projectAction
 import { useSampleProject } from '../../../src/studio/samples/sampleProjectStore';
 import { DEFAULT_ANCHOR_PROMPT, idleGeneration, useAnchorFlow } from '../../../src/studio/sprite/anchorFlow';
 import { useEditorFlow } from '../../../src/studio/sprite/editorFlow';
+import { resetExportClient } from '../../../src/studio/sprite/exportClient';
+import { useExportFlow } from '../../../src/studio/sprite/exportFlow';
 import { useLedgerStore } from '../../../src/studio/sprite/ledgerStore';
 import { usePreviewFlow } from '../../../src/studio/sprite/previewFlow';
 import { DEFAULT_REPAIR_PROMPT, useRepairFlow } from '../../../src/studio/sprite/repairFlow';
@@ -61,6 +63,8 @@ export function resetStudio(): void {
     generation: idleGeneration(),
   });
   useRepairHistory.getState().reset();
+  useExportFlow.getState().reset();
+  resetExportClient();
   useLedgerStore.getState().reset();
   useLibrary.getState().reset();
   useProjectPersistence.getState().reset();
