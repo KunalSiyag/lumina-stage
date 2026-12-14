@@ -1,7 +1,8 @@
 import type { Box, RgbaImage } from '../../image/rgba';
-import type { AlignOptions, AlignResult } from '../align';
+import type { AlignOptions, AlignResult, AlignedFrame, AlignSettings, CellSize } from '../align';
 import type { AlphaStats } from '../alpha';
 import type { LayoutGuide } from '../guide';
+import type { BinaryMaskInspection, LocalCellEditOp } from '../repair';
 import type { SliceOptions, SliceResult } from '../slice';
 
 /** Every operation the pipeline worker offers, with the payload it takes and the value it resolves to. */
@@ -11,6 +12,10 @@ export interface WorkerOps {
   sliceFrames: { payload: { image: RgbaImage; options?: SliceOptions }; result: { result: SliceResult; frames: RgbaImage[] } };
   extractFrames: { payload: { image: RgbaImage; boxes: Box[] }; result: RgbaImage[] };
   alignClips: { payload: { clips: RgbaImage[][]; options: AlignOptions }; result: AlignResult[] };
+  alignSingleFrame: {
+    payload: { frame: RgbaImage; scale: number; cell: CellSize; settings?: Partial<AlignSettings> };
+    result: { frame: AlignedFrame; fits: boolean; baselineY: number; hash: string };
+  };
   /** Tight box around the pixels with alpha 16 or more (for example the anchor's visible height), or null when there are none. */
   bounds: { payload: { image: RgbaImage }; result: Box | null };
   /** Alpha census of one image (transparent, soft, solid, content pixels and the content box), for example to vet an uploaded anchor. */
@@ -19,6 +24,21 @@ export interface WorkerOps {
   layoutGuide: { payload: { frameCount: number }; result: LayoutGuide };
   /** Lossless 8-bit RGBA PNG of one image, so a request carries exactly the pixels the project holds. */
   encodePng: { payload: { image: RgbaImage }; result: { bytes: Uint8Array<ArrayBuffer> } };
+  /** Hard single-cell binary PNG mask: white only inside `box`, black everywhere else, zero antialiasing. */
+  buildCellMask: {
+    payload: { width: number; height: number; box: Box };
+    result: { mask: RgbaImage; pngBytes: Uint8Array<ArrayBuffer>; hash: string; inspection: BinaryMaskInspection };
+  };
+  /** Commits a patch strictly inside `box` of `strip`, returning the new strip, its hash, and the extracted cell frame. */
+  applyCellPatch: {
+    payload: { strip: RgbaImage; patch: RgbaImage; box: Box; allowResize?: boolean };
+    result: { strip: RgbaImage; hash: string; cellFrame: RgbaImage; cellHash: string };
+  };
+  /** Applies a deterministic local RGBA operation strictly inside `box` of `strip`. */
+  localCellEdit: {
+    payload: { strip: RgbaImage; box: Box; op: LocalCellEditOp };
+    result: { strip: RgbaImage; hash: string; cellFrame: RgbaImage; cellHash: string };
+  };
 }
 
 export type WorkerOp = keyof WorkerOps;

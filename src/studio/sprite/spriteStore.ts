@@ -1,7 +1,8 @@
 import { create } from 'zustand';
+import type { RgbaImage } from '../../shared/image/rgba';
 import { DEFAULT_ALIGNMENT, DEFAULT_PREVIEW } from '../../shared/store/projects';
 import { newAssetId, newClipId, newProjectId } from '../../shared/store/ids';
-import type { AlignmentSettings } from '../../shared/store/types';
+import type { AlignmentSettings, PreviewSettings } from '../../shared/store/types';
 import type { SampleSpriteProject } from '../samples/sampleProject';
 import { cloneBoxes, validateClipName } from './boxOps';
 import type { AnchorCandidate, AnchorStats, EditorClip, SpriteProjectState, StripSource, WizardStepId } from './types';
@@ -40,6 +41,16 @@ interface SpriteActions {
   adoptSampleProject: (sample: SampleSpriteProject, anchorStats: AnchorStats) => void;
   /** Records that the current project was written to IndexedDB without changing its id. */
   markSaved: (saved: { name: string; createdAt: number; updatedAt: number }) => void;
+  /** Atomically replaces one strip's pixels and linked clips/alignment/preview (used by single-cell repair & Undo). */
+  applyRepairState: (patch: {
+    stripAssetId: string;
+    stripImage: RgbaImage;
+    stripHash: string;
+    clips: EditorClip[];
+    alignment: AlignmentSettings;
+    preview: PreviewSettings;
+    saved: boolean;
+  }) => void;
   /** Replaces the working state with a saved project decoded from IndexedDB. */
   hydrateProject: (state: Omit<SpriteProjectState, 'saved' | 'persisted' | 'candidate'>) => void;
   /** Starts a new, empty project with a fresh id. */
@@ -252,6 +263,17 @@ export const useSprite = create<SpriteStore>((set, get) => ({
   },
   markSaved({ name, createdAt, updatedAt }) {
     set({ name, createdAt, updatedAt, saved: true, persisted: true });
+  },
+  applyRepairState({ stripAssetId, stripImage, stripHash, clips, alignment, preview, saved }) {
+    set((state) => ({
+      strips: state.strips.map((strip) =>
+        strip.assetId === stripAssetId ? { ...strip, image: stripImage, hash: stripHash } : strip,
+      ),
+      clips,
+      alignment: structuredClone(alignment),
+      preview: { ...preview },
+      saved,
+    }));
   },
   hydrateProject(next) {
     set({

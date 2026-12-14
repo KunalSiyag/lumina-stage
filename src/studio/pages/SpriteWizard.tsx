@@ -5,8 +5,10 @@ import { useLibrary } from '../library/libraryStore';
 import { openSavedProject, useProjectPersistence } from '../library/projectActions';
 import { hrefFor } from '../router';
 import { AnchorStep } from '../sprite/AnchorStep';
+import { CostLedgerPanel } from '../sprite/CostLedgerPanel';
 import { PreviewStep } from '../sprite/PreviewStep';
 import { ProjectBar } from '../sprite/ProjectBar';
+import { RepairStep } from '../sprite/RepairStep';
 import { SliceAlignStep } from '../sprite/SliceAlignStep';
 import { useSprite } from '../sprite/spriteStore';
 import { StripStep } from '../sprite/StripStep';
@@ -96,6 +98,8 @@ export function SpriteWizardPage({ projectId }: { projectId?: string }) {
       {step === 'strips' && <StripStep />}
       {step === 'slice' && <SliceAlignStep />}
       {step === 'preview' && <PreviewStep />}
+      {step === 'repair' && <RepairStep />}
+      <CostLedgerPanel />
     </div>
   );
 }

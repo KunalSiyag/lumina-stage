@@ -14,7 +14,10 @@ import { hrefFor } from '../router';
 import { useAnchorFlow } from '../sprite/anchorFlow';
 import { useEditorFlow } from '../sprite/editorFlow';
 import { messageOf } from '../sprite/failure';
+import { useLedgerStore } from '../sprite/ledgerStore';
 import { usePreviewFlow } from '../sprite/previewFlow';
+import { useRepairFlow } from '../sprite/repairFlow';
+import { useRepairHistory } from '../sprite/repairHistory';
 import { useSprite } from '../sprite/spriteStore';
 import { useStripFlow } from '../sprite/stripFlow';
 import { studioDatabaseExists } from './dbProbe';
@@ -70,6 +73,8 @@ function applyHydratedProject(hydrated: HydratedSpriteProject): void {
   useStripFlow.getState().reset();
   useEditorFlow.getState().reset();
   usePreviewFlow.getState().reset();
+  useRepairFlow.getState().reset();
+  useRepairHistory.getState().reset();
 
   useSprite.getState().hydrateProject(state);
   useStripFlow.setState({ slices });
@@ -231,6 +236,8 @@ export async function deleteSavedProject(projectId: string): Promise<boolean> {
       useStripFlow.getState().reset();
       useEditorFlow.getState().reset();
       usePreviewFlow.getState().reset();
+      useRepairFlow.getState().reset();
+      useRepairHistory.getState().reset();
       useProjectPersistence.setState({
         lastSavedAt: null,
         missingAssetIds: [],
@@ -256,6 +263,8 @@ export async function startNewProject(options: { navigate?: boolean } = {}): Pro
   useStripFlow.getState().reset();
   useEditorFlow.getState().reset();
   usePreviewFlow.getState().reset();
+  useRepairFlow.getState().reset();
+  useRepairHistory.getState().reset();
   useProjectPersistence.setState({
     error: null,
     notice: null,
@@ -294,6 +303,7 @@ export function bootstrapStudioProjects(routeProjectId?: string): Promise<void> 
         await restoreActiveSavedProject();
       }
       await useLibrary.getState().refresh();
+      await useLedgerStore.getState().refresh();
     } catch {
       // Unavailability or transient DB issues must never prevent the hub shell from becoming ready.
     } finally {

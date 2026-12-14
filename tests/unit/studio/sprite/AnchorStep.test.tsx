@@ -80,7 +80,8 @@ describe('sprite wizard shell', () => {
     expect(screen.getByTestId('wizard-step-strips')).toHaveAttribute('data-state', 'available');
     expect(screen.getByTestId('wizard-step-slice')).toHaveAttribute('data-state', 'available');
     expect(screen.getByTestId('wizard-step-preview')).toHaveAttribute('data-state', 'available');
-    expect(screen.getByTestId('wizard-step-repair')).toHaveAttribute('data-state', 'upcoming');
+    expect(screen.getByTestId('wizard-step-repair')).toHaveAttribute('data-state', 'available');
+    expect(screen.getByTestId('wizard-step-export')).toHaveAttribute('data-state', 'upcoming');
     expect(screen.getByTestId('anchor-preview')).toHaveAttribute('data-kind', 'empty');
     expect(screen.getByTestId('sprite-project-id')).toHaveTextContent(useSprite.getState().projectId);
     expect(studio().project).toMatchObject({ id: useSprite.getState().projectId, kind: 'sprite', clipCount: 0, saved: false });

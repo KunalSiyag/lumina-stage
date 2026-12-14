@@ -151,12 +151,14 @@ export function buildStripRequest({ prompt, frameCount, anchor, layoutGuide }: S
 export interface RepairRequestOptions {
   /** What the repaired frame should show. */
   prompt: string;
-  /** The opaque strip to edit. */
+  /** The strip PNG to edit. */
   strip: ImageInput;
   /** Lossless PNG, same pixel size as the strip: white marks the one cell to redraw, black is kept. */
   mask: ImageInput;
   anchor?: ImageInput;
   imageSize?: ImageSize;
+  /** Defaults to true so sprite strip repairs request transparent PNG output. */
+  transparent?: boolean;
 }
 
 /** Masked edit over exactly one cell: pixels outside the mask are locked by the API. */
@@ -166,6 +168,7 @@ export function buildRepairRequest({
   mask,
   anchor,
   imageSize = '2K',
+  transparent = true,
 }: RepairRequestOptions): GeminiRequest {
   const text = [
     prompt.trim(),
@@ -185,7 +188,7 @@ export function buildRepairRequest({
     input,
     imageSize,
     thinkingLevel: 'medium',
-    transparent: false,
+    transparent,
     textAndImage: true,
   });
   return assemble('repair', body, imageSize);

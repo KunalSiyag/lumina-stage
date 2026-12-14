@@ -1,10 +1,11 @@
 import { decodeImage } from '../../image/decode';
 import { encodePng } from '../../export/png';
 import { rgbaHash } from '../../image/hash';
-import type { RgbaImage } from '../../image/rgba';
-import { alignClips } from '../align';
+import { cropImage, type RgbaImage } from '../../image/rgba';
+import { alignClips, alignSingleFrame } from '../align';
 import { alphaBounds, alphaStats } from '../alpha';
 import { drawLayoutGuide } from '../guide';
+import { applyCellPatch, applyLocalCellEdit, buildCellMask, inspectBinaryMask } from '../repair';
 import { extractFrames, sliceFrames, sliceStrip } from '../slice';
 import { toErrorPayload, type WorkerRequest, type WorkerResponse } from './protocol';
 
@@ -50,6 +51,33 @@ async function run(request: WorkerRequest): Promise<{ result: unknown; transfer:
     case 'encodePng': {
       const bytes = encodePng(request.payload.image);
       return { result: { bytes }, transfer: [bytes.buffer] };
+    }
+    case 'alignSingleFrame': {
+      const { frame, scale, cell, settings } = request.payload;
+      const aligned = alignSingleFrame(frame, { scale, cell, settings });
+      const hash = await rgbaHash(aligned.frame.image);
+      return { result: { ...aligned, hash }, transfer: buffersOf([aligned.frame.image]) };
+    }
+    case 'buildCellMask': {
+      const { width, height, box } = request.payload;
+      const mask = buildCellMask(width, height, box);
+      const inspection = inspectBinaryMask(mask);
+      const [pngBytes, hash] = await Promise.all([Promise.resolve(encodePng(mask)), rgbaHash(mask)]);
+      return { result: { mask, pngBytes, hash, inspection }, transfer: [...buffersOf([mask]), pngBytes.buffer] };
+    }
+    case 'applyCellPatch': {
+      const { strip, patch, box, allowResize } = request.payload;
+      const nextStrip = applyCellPatch(strip, patch, box, { allowResize });
+      const cellFrame = cropImage(nextStrip, box);
+      const [hash, cellHash] = await Promise.all([rgbaHash(nextStrip), rgbaHash(cellFrame)]);
+      return { result: { strip: nextStrip, hash, cellFrame, cellHash }, transfer: buffersOf([nextStrip, cellFrame]) };
+    }
+    case 'localCellEdit': {
+      const { strip, box, op } = request.payload;
+      const nextStrip = applyLocalCellEdit(strip, box, op);
+      const cellFrame = cropImage(nextStrip, box);
+      const [hash, cellHash] = await Promise.all([rgbaHash(nextStrip), rgbaHash(cellFrame)]);
+      return { result: { strip: nextStrip, hash, cellFrame, cellHash }, transfer: buffersOf([nextStrip, cellFrame]) };
     }
     default:
       throw new TypeError(`Unknown pipeline operation "${String((request as { op?: unknown }).op)}".`);

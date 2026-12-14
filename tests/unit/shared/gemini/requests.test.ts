@@ -109,6 +109,23 @@ describe('buildRepairRequest', () => {
     });
     expect(request.body.input[2]).toMatchObject({ type: 'text' });
     expect(request.body.response_modalities).toEqual(['text', 'image']);
+    expect(request.body.response_format).toEqual({
+      type: 'image',
+      background: 'transparent',
+      mime_type: 'image/png',
+      image_size: '2K',
+    });
+    expect(textOf(request)).not.toMatch(BACKDROP_WORDS);
+    expect(JSON.stringify(request.body).toLowerCase()).not.toContain('api-revision');
+  });
+
+  it('allows opting out of transparent output for opaque edits', () => {
+    const request = buildRepairRequest({
+      prompt: 'Fix seam',
+      strip: PNG_INPUT,
+      mask: MASK_INPUT,
+      transparent: false,
+    });
     expect(request.body.response_format).toEqual({ type: 'image', mime_type: 'image/png', image_size: '2K' });
   });
 

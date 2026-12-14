@@ -1,6 +1,7 @@
 import { GeminiError, getGeminiState, generate } from '../../shared/gemini';
 import { useAnchorFlow } from './anchorFlow';
 import { asGeminiError, attemptFrom, failureFrom, localFailure, messageOf, type GenerationAttempt, type GenerationFailure } from './failure';
+import { useLedgerStore } from './ledgerStore';
 import { bytesFromBase64, decodeBytes } from './pipeline';
 import { useSprite } from './spriteStore';
 import { useStripFlow } from './stripFlow';
@@ -70,5 +71,7 @@ export async function generateStrip(): Promise<void> {
   } catch (error) {
     const failure = failureFrom(asGeminiError(error));
     finish({ status: 'failed', failure }, attemptFrom('strip', failure));
+  } finally {
+    void useLedgerStore.getState().refresh();
   }
 }

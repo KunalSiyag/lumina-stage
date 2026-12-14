@@ -1,9 +1,13 @@
 import { resolveBoxes } from '../../shared/pipeline/slice';
 import { useAnchorFlow } from './anchorFlow';
 import { useEditorFlow } from './editorFlow';
+import { persistedLedgerSnapshot } from './ledgerStore';
 import { clampFrameIndex } from './previewClock';
 import { usePreviewFlow } from './previewFlow';
+import { useRepairFlow } from './repairFlow';
+import { historySnapshot } from './repairHistory';
 import { useSprite } from './spriteStore';
+import { sliceView } from './stripSlicing';
 import { generationView, slicesSnapshot, stripSnapshot } from './stripSnapshot';
 import { useStripFlow } from './stripFlow';
 import type { AnchorCandidate, ApprovedAnchor, EditorClip } from './types';
@@ -74,6 +78,18 @@ export function spriteSnapshot() {
   const stripFlow = useStripFlow.getState();
   const editorFlow = useEditorFlow.getState();
   const previewFlow = usePreviewFlow.getState();
+  const repairFlow = useRepairFlow.getState();
+  const repairStripId = repairFlow.selectedStripId ?? state.activeStripId ?? state.strips[0]?.assetId ?? null;
+  const repairSlice = repairStripId ? sliceView(repairStripId) : null;
+  const repairBoxes = repairSlice?.result?.boxes ?? [];
+  const repairCellIndex =
+    repairFlow.selectedCellIndex !== null && repairFlow.selectedCellIndex >= 0 && repairFlow.selectedCellIndex < repairBoxes.length
+      ? repairFlow.selectedCellIndex
+      : repairBoxes.length > 0
+        ? 0
+        : null;
+  const repairBox = repairCellIndex !== null ? (repairBoxes[repairCellIndex] ?? null) : null;
+  const maskPreview = repairFlow.maskPreview;
   const active = state.clips.find((clip) => clip.id === state.preview.activeClipId) ?? state.clips[0] ?? null;
   const activeFrameCount = active?.frames.length ?? 0;
   const previewFrameIndex = active && previewFlow.clipId === active.id ? clampFrameIndex(previewFlow.frameIndex, activeFrameCount) : 0;
@@ -129,7 +145,35 @@ export function spriteSnapshot() {
       zoom: previewFlow.zoom,
       showGuides: previewFlow.showGuides,
     },
-    history: { undoDepth: 0, redoDepth: 0 },
-    ledger: { projectId: state.projectId, attempts: [...generation.log, ...stripFlow.generation.log].sort((a, b) => a.at - b.at) },
+    repair: {
+      selectedStripId: repairStripId,
+      selectedCellIndex: repairCellIndex,
+      selectedBox: repairBox ? { ...repairBox } : null,
+      includeAnchor: repairFlow.includeAnchor,
+      prompt: repairFlow.prompt,
+      busy: repairFlow.busy,
+      localError: repairFlow.localError,
+      notice: repairFlow.notice,
+      mask: maskPreview
+        ? {
+            stripAssetId: maskPreview.stripAssetId,
+            stripHash: maskPreview.stripHash,
+            cellIndex: maskPreview.cellIndex,
+            box: { ...maskPreview.box },
+            width: maskPreview.image.width,
+            height: maskPreview.image.height,
+            hash: maskPreview.hash,
+            inspection: maskPreview.inspection,
+          }
+        : null,
+      request: repairFlow.lastRequest,
+      generation: generationView(repairFlow.generation),
+    },
+    history: historySnapshot(),
+    ledger: {
+      projectId: state.projectId,
+      attempts: [...generation.log, ...stripFlow.generation.log, ...repairFlow.generation.log].sort((a, b) => a.at - b.at),
+      persisted: persistedLedgerSnapshot(state.projectId),
+    },
   };
 }

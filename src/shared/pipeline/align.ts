@@ -235,3 +235,79 @@ export function alignClips(clips: ReadonlyArray<readonly RgbaImage[]>, options: 
 export function alignFrames(frames: readonly RgbaImage[], options: AlignOptions): AlignResult {
   return alignClips([frames], options)[0]!;
 }
+
+export interface SingleFrameAlignOptions {
+  scale: number;
+  cell: CellSize;
+  settings?: Partial<AlignSettings>;
+}
+
+export interface SingleFrameAlignResult {
+  frame: AlignedFrame;
+  fits: boolean;
+  baselineY: number;
+}
+
+/**
+ * Aligns one edited frame using an existing clip scale and shared cell so repairing a single cell
+ * does not alter the pixels of any other frame in the clip when the edited figure still fits.
+ */
+export function alignSingleFrame(source: RgbaImage, options: SingleFrameAlignOptions): SingleFrameAlignResult {
+  const settings = resolveSettings(options.settings);
+  if (!Number.isFinite(options.scale) || options.scale <= 0) {
+    throw new RangeError(`The clip scale must be above 0, got ${options.scale}.`);
+  }
+  checkCell(options.cell);
+  const { cell } = options;
+  const baselineY = cell.h - 1 - settings.baselineOffset;
+  const image = createImage(cell.w, cell.h);
+  const bounds = alphaBounds(source);
+  if (!bounds) {
+    return {
+      frame: { image, empty: true, sourceHeight: 0, outputHeight: 0, footY: -1, outputBounds: null },
+      fits: true,
+      baselineY,
+    };
+  }
+  const crop = cropImage(source, bounds);
+  const scaled = resizeRgba(
+    crop,
+    Math.max(1, Math.round(bounds.w * options.scale)),
+    Math.max(1, Math.round(bounds.h * options.scale)),
+  );
+  const visible = alphaBounds(scaled);
+  if (!visible) {
+    return {
+      frame: { image, empty: true, sourceHeight: bounds.h, outputHeight: 0, footY: -1, outputBounds: null },
+      fits: true,
+      baselineY,
+    };
+  }
+  const content = cropImage(scaled, visible);
+  const prepared: Prepared & { content: RgbaImage } = {
+    sourceHeight: bounds.h,
+    content,
+    centroidX: alphaCentroidX(content) ?? content.width / 2,
+  };
+  const left = contentLeft(settings.horizontal, cell.w, prepared);
+  const top = baselineY - (content.height - 1);
+  const fits =
+    left >= settings.padding &&
+    left + content.width <= cell.w - settings.padding &&
+    top >= settings.padding &&
+    baselineY < cell.h;
+
+  pasteImage(image, content, left, top);
+  return {
+    frame: {
+      image,
+      empty: false,
+      sourceHeight: bounds.h,
+      outputHeight: content.height,
+      footY: baselineY,
+      outputBounds: { x: left, y: top, w: content.width, h: content.height },
+    },
+    fits,
+    baselineY,
+  };
+}

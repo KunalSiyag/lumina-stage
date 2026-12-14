@@ -6,7 +6,10 @@ import { useSamples } from '../samples/samplesStore';
 import { useAnchorFlow, type LocalWork } from './anchorFlow';
 import { useEditorFlow } from './editorFlow';
 import { asGeminiError, attemptFrom, failureFrom, messageOf, type GenerationAttempt, type GenerationFailure } from './failure';
+import { useLedgerStore } from './ledgerStore';
 import { MAX_ANCHOR_BYTES, bytesFromBase64, candidateFromBytes, inspectAnchor } from './pipeline';
+import { useRepairFlow } from './repairFlow';
+import { useRepairHistory } from './repairHistory';
 import { useSprite } from './spriteStore';
 import { useStripFlow } from './stripFlow';
 
@@ -54,6 +57,8 @@ export function loadFullSample(): Promise<void> {
     const stats = await inspectAnchor(sample.anchor.image);
     useStripFlow.getState().reset();
     useEditorFlow.getState().reset();
+    useRepairFlow.getState().reset();
+    useRepairHistory.getState().reset();
     useSprite.getState().adoptSampleProject(sample, stats);
   });
 }
@@ -130,5 +135,7 @@ export async function generateAnchor(prompt: string): Promise<void> {
   } catch (error) {
     const failure = failureFrom(asGeminiError(error));
     finish({ status: 'failed', failure }, attemptFrom('anchor', failure));
+  } finally {
+    void useLedgerStore.getState().refresh();
   }
 }

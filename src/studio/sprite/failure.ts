@@ -19,7 +19,7 @@ export interface GenerationFailure {
   noPaidAccess: boolean;
 }
 
-export type GenerationOperation = 'anchor' | 'strip';
+export type GenerationOperation = 'anchor' | 'strip' | 'repair';
 
 export interface GenerationAttempt {
   operation: GenerationOperation;

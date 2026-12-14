@@ -7,7 +7,10 @@ import { useProjectPersistence } from '../../../src/studio/library/projectAction
 import { useSampleProject } from '../../../src/studio/samples/sampleProjectStore';
 import { DEFAULT_ANCHOR_PROMPT, idleGeneration, useAnchorFlow } from '../../../src/studio/sprite/anchorFlow';
 import { useEditorFlow } from '../../../src/studio/sprite/editorFlow';
+import { useLedgerStore } from '../../../src/studio/sprite/ledgerStore';
 import { usePreviewFlow } from '../../../src/studio/sprite/previewFlow';
+import { DEFAULT_REPAIR_PROMPT, useRepairFlow } from '../../../src/studio/sprite/repairFlow';
+import { useRepairHistory } from '../../../src/studio/sprite/repairHistory';
 import { useSprite } from '../../../src/studio/sprite/spriteStore';
 import { DEFAULT_FRAME_COUNT, DEFAULT_STRIP_PROMPT, useStripFlow } from '../../../src/studio/sprite/stripFlow';
 import { useSamples } from '../../../src/studio/samples/samplesStore';
@@ -44,6 +47,21 @@ export function resetStudio(): void {
   });
   useEditorFlow.getState().reset();
   usePreviewFlow.getState().reset();
+  useRepairFlow.setState({
+    selectedStripId: null,
+    selectedCellIndex: null,
+    prompt: DEFAULT_REPAIR_PROMPT,
+    includeAnchor: true,
+    busy: null,
+    localError: null,
+    promptNotice: null,
+    notice: null,
+    maskPreview: null,
+    lastRequest: null,
+    generation: idleGeneration(),
+  });
+  useRepairHistory.getState().reset();
+  useLedgerStore.getState().reset();
   useLibrary.getState().reset();
   useProjectPersistence.getState().reset();
 }

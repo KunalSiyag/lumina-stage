@@ -81,6 +81,45 @@ describe('worker message handlers (the pure core of every worker)', () => {
     expect(alphaStats(image)).toMatchObject({ opaque: 30 * 40 + 40 * 44 + 30 * 38, bounds: { x: 10, y: 6, w: 170, h: 44 } });
   });
 
+  it('buildCellMask, applyCellPatch, localCellEdit and alignSingleFrame run cleanly through the worker handlers', async () => {
+    const image = strip();
+    const box = { x: 80, y: 6, w: 40, h: 44 };
+    const maskRes = await handleRequest({ id: 11, op: 'buildCellMask', payload: { width: image.width, height: image.height, box } });
+    expect(maskRes.response.ok).toBe(true);
+    if (!maskRes.response.ok) return;
+    const built = maskRes.response.result as {
+      mask: RgbaImage;
+      pngBytes: Uint8Array;
+      hash: string;
+      inspection: { isBinary: boolean; isExactRectangle: boolean; whiteBounds: typeof box };
+    };
+    expect(built.inspection).toMatchObject({ isBinary: true, isExactRectangle: true, whiteBounds: box });
+    expect(built.pngBytes.length).toBeGreaterThan(20);
+    expect(maskRes.transfer).toHaveLength(2);
+
+    const editRes = await handleRequest({ id: 12, op: 'localCellEdit', payload: { strip: image, box, op: { kind: 'shift', dx: 2, dy: 0 } } });
+    expect(editRes.response.ok).toBe(true);
+    if (!editRes.response.ok) return;
+    const edited = editRes.response.result as { strip: RgbaImage; hash: string; cellFrame: RgbaImage; cellHash: string };
+    expect(edited.cellFrame.width).toBe(box.w);
+    expect(edited.cellFrame.height).toBe(box.h);
+    expect(editRes.transfer).toHaveLength(2);
+
+    const patch = blank(box.w, box.h);
+    fillRect(patch, 2, 2, 10, 10, [10, 200, 90, 255]);
+    const patchRes = await handleRequest({ id: 13, op: 'applyCellPatch', payload: { strip: image, patch, box } });
+    expect(patchRes.response.ok).toBe(true);
+    expect(patchRes.transfer).toHaveLength(2);
+
+    const singleAlign = await handleRequest({
+      id: 14,
+      op: 'alignSingleFrame',
+      payload: { frame: edited.cellFrame, scale: 1, cell: { w: 64, h: 64 } },
+    });
+    expect(singleAlign.response.ok).toBe(true);
+    expect(singleAlign.transfer).toHaveLength(1);
+  });
+
   it('turns a thrown error into a failed response instead of throwing', async () => {
     const bad = await handleRequest({ id: 6, op: 'extractFrames', payload: { image: strip(), boxes: [{ x: 190, y: 0, w: 50, h: 5 }] } });
     expect(bad.response).toMatchObject({ id: 6, ok: false, error: { name: 'RangeError' } });
