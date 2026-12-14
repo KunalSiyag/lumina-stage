@@ -5,6 +5,7 @@ import { resetAutomation } from '../../../src/studio/automation';
 import { useSampleProject } from '../../../src/studio/samples/sampleProjectStore';
 import { DEFAULT_ANCHOR_PROMPT, idleGeneration, useAnchorFlow } from '../../../src/studio/sprite/anchorFlow';
 import { useEditorFlow } from '../../../src/studio/sprite/editorFlow';
+import { usePreviewFlow } from '../../../src/studio/sprite/previewFlow';
 import { useSprite } from '../../../src/studio/sprite/spriteStore';
 import { DEFAULT_FRAME_COUNT, DEFAULT_STRIP_PROMPT, useStripFlow } from '../../../src/studio/sprite/stripFlow';
 import { useSamples } from '../../../src/studio/samples/samplesStore';
@@ -40,6 +41,7 @@ export function resetStudio(): void {
     lastRequest: null,
   });
   useEditorFlow.getState().reset();
+  usePreviewFlow.getState().reset();
 }
 
 /** A fetch stub that answers the sample manifest and fails any other request loudly. */

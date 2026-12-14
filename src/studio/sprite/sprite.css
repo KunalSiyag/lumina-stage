@@ -826,3 +826,218 @@ button.st-step-body {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---- Preview step ---- */
+.st-preview-step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 18px;
+  align-items: start;
+}
+.st-preview-step button,
+.st-preview-step input,
+.st-preview-step select {
+  scroll-margin-top: calc(var(--topbar-h) + 16px);
+}
+.st-preview-player {
+  min-width: 0;
+  padding: 14px 16px 16px;
+}
+.st-preview-viewport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: min(48vh, 400px);
+  min-height: 260px;
+  margin-bottom: 12px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.st-preview-viewport.zoomed {
+  overflow: auto;
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+.st-preview-bg-dark {
+  background: var(--viewport);
+}
+.st-preview-bg-light {
+  background: #d6dce6;
+}
+.st-preview-canvas-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+  margin: auto;
+}
+.st-preview-canvas-wrap.fit {
+  max-width: 100%;
+  max-height: 100%;
+  height: 100%;
+}
+.st-preview-canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+.st-preview-canvas.fit {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+
+.st-preview-transport {
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: rgba(0, 0, 0, 0.25);
+}
+.st-preview-transport-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.st-preview-loop-toggle {
+  margin-left: 4px;
+}
+.st-preview-readout {
+  font-size: 11.5px;
+  color: var(--text);
+}
+.st-preview-scrub-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.st-range {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--amber);
+  cursor: pointer;
+}
+.st-range:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.st-preview-filmstrip-wrap {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.st-preview-filmstrip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+}
+.st-preview-thumb {
+  display: grid;
+  gap: 4px;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-muted);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+.st-preview-thumb:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.st-preview-thumb.active {
+  border-color: var(--amber);
+  background: var(--amber-soft);
+  color: #fff;
+  box-shadow: 0 0 0 1px var(--amber-line);
+}
+.st-preview-thumb-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.st-preview-thumb-canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.st-preview-thumb-idx {
+  font-size: 10px;
+}
+
+.st-preview-sidebar {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.st-preview-clip-list {
+  display: grid;
+  gap: 6px;
+}
+.st-preview-clip-btn {
+  width: 100%;
+}
+.st-preview-clip-btn.active {
+  border-color: var(--amber-line);
+  background: rgba(245, 165, 36, 0.1);
+}
+.st-preview-fps-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.st-preview-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.st-preview-presets .st-btn.active {
+  border-color: var(--amber-line);
+  background: var(--amber-soft);
+  color: #fff;
+}
+.st-preview-shortcuts {
+  margin-top: 2px;
+}
+.st-preview-opt-group {
+  margin-bottom: 10px;
+}
+.st-preview-opt-group .st-seg {
+  margin-bottom: 0;
+}
+.st-preview-guides-check {
+  margin: 4px 0 12px;
+}
+.st-preview-meta {
+  grid-template-columns: 48px minmax(0, 1fr);
+  margin-bottom: 6px;
+}
+
+@media (max-width: 900px) {
+  .st-preview-step {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .st-preview-viewport {
+    height: min(50vh, 380px);
+  }
+}

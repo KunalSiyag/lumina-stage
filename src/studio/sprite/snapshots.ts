@@ -1,6 +1,8 @@
 import { resolveBoxes } from '../../shared/pipeline/slice';
 import { useAnchorFlow } from './anchorFlow';
 import { useEditorFlow } from './editorFlow';
+import { clampFrameIndex } from './previewClock';
+import { usePreviewFlow } from './previewFlow';
 import { useSprite } from './spriteStore';
 import { generationView, slicesSnapshot, stripSnapshot } from './stripSnapshot';
 import { useStripFlow } from './stripFlow';
@@ -71,7 +73,10 @@ export function spriteSnapshot() {
   const flow = useAnchorFlow.getState();
   const stripFlow = useStripFlow.getState();
   const editorFlow = useEditorFlow.getState();
-  const active = state.clips.find((clip) => clip.id === state.preview.activeClipId) ?? null;
+  const previewFlow = usePreviewFlow.getState();
+  const active = state.clips.find((clip) => clip.id === state.preview.activeClipId) ?? state.clips[0] ?? null;
+  const activeFrameCount = active?.frames.length ?? 0;
+  const previewFrameIndex = active && previewFlow.clipId === active.id ? clampFrameIndex(previewFlow.frameIndex, activeFrameCount) : 0;
   const { generation } = flow;
   const { alignment } = state;
   const cell = alignment.cell;
@@ -110,10 +115,19 @@ export function spriteSnapshot() {
     clips: state.clips.map(clipView),
     preview: {
       clip: active?.name ?? null,
-      frameIndex: 0,
-      fps: state.preview.fps,
-      playing: false,
-      loop: state.preview.loop,
+      clipId: active?.id ?? null,
+      frameIndex: previewFrameIndex,
+      frameCount: activeFrameCount,
+      frameAssetId: active ? (active.frameAssetIds[previewFrameIndex] ?? null) : null,
+      frameHash: active ? (active.frameHashes[previewFrameIndex] ?? null) : null,
+      displayedFrameHash: previewFlow.displayedFrameHash,
+      fps: active ? active.fps : state.preview.fps,
+      playing: activeFrameCount > 0 ? previewFlow.playing : false,
+      loop: active ? active.loop : state.preview.loop,
+      cell: active?.frames[0] ? { w: active.frames[0].width, h: active.frames[0].height } : alignment.cell,
+      background: previewFlow.background,
+      zoom: previewFlow.zoom,
+      showGuides: previewFlow.showGuides,
     },
     history: { undoDepth: 0, redoDepth: 0 },
     ledger: { projectId: state.projectId, attempts: [...generation.log, ...stripFlow.generation.log].sort((a, b) => a.at - b.at) },

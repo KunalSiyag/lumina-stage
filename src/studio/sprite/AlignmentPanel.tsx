@@ -9,6 +9,7 @@ export function AlignmentPanel() {
   const clips = useSprite((state) => state.clips);
   const alignment = useSprite((state) => state.alignment);
   const activeClipId = useSprite((state) => state.preview.activeClipId);
+  const setStep = useSprite((state) => state.setStep);
   const busy = useEditorFlow((state) => state.busy);
   const showGuides = useEditorFlow((state) => state.showGuides);
   const setShowGuides = useEditorFlow((state) => state.setShowGuides);
@@ -162,15 +163,29 @@ export function AlignmentPanel() {
           <span>Show baseline &amp; centre guides</span>
         </label>
         {clips.length > 0 && (
-          <button
-            type="button"
-            className="st-btn"
-            data-testid="align-run"
-            disabled={locked}
-            onClick={() => void realignProjectClips()}
-          >
-            Re-align all clips
-          </button>
+          <div className="st-row">
+            <button
+              type="button"
+              className="st-btn"
+              data-testid="align-run"
+              disabled={locked}
+              onClick={() => void realignProjectClips()}
+            >
+              Re-align all clips
+            </button>
+            <button
+              type="button"
+              className="st-btn-accent"
+              data-testid="align-to-preview"
+              disabled={locked}
+              onClick={() => {
+                setStep('preview');
+                document.documentElement.scrollTop = 0;
+              }}
+            >
+              Preview animation
+            </button>
+          </div>
         )}
       </div>
 

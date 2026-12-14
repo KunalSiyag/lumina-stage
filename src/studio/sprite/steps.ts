@@ -11,7 +11,7 @@ export const WIZARD_STEPS: readonly WizardStepDef[] = [
   { id: 'anchor', label: 'Anchor', ready: true },
   { id: 'strips', label: 'Strips', ready: true },
   { id: 'slice', label: 'Slice and align', ready: true },
-  { id: 'preview', label: 'Preview', ready: false },
+  { id: 'preview', label: 'Preview', ready: true },
   { id: 'repair', label: 'Repair', ready: false },
   { id: 'export', label: 'Export', ready: false },
 ];

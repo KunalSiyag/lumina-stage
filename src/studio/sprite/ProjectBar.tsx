@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { getGeminiState, subscribeGemini } from '../../shared/gemini';
 import { useAnchorFlow } from './anchorFlow';
 import { useEditorFlow } from './editorFlow';
+import { usePreviewFlow } from './previewFlow';
 import { useSprite } from './spriteStore';
 import { useStripFlow } from './stripFlow';
 
@@ -24,6 +25,7 @@ export function ProjectBar() {
     useAnchorFlow.getState().reset();
     useStripFlow.getState().reset();
     useEditorFlow.getState().reset();
+    usePreviewFlow.getState().reset();
   }
 
   return (
