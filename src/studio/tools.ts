@@ -62,7 +62,7 @@ export const TOOLS: readonly ToolDef[] = [
     group: 'experiment',
     sample: 'Fox with a painted normal map',
     consumer: 'relight',
-    ready: false,
+    ready: true,
   },
   {
     slug: 'arena',

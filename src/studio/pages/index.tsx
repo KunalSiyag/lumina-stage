@@ -4,6 +4,7 @@ import { toolBySlug } from '../tools';
 import { HomePage } from './Home';
 import { LibraryPage } from './Library';
 import { NotFoundPage } from './NotFound';
+import { RelightPage } from './Relight';
 import { SamplesPage } from './Samples';
 import { SpriteWizardPage } from './SpriteWizard';
 import { ToolPlaceholder } from './ToolPlaceholder';
@@ -13,6 +14,7 @@ export function pageFor(route: RouteInfo): ReactElement {
   if (route.name === 'home') return <HomePage />;
   if (route.name === 'samples') return <SamplesPage />;
   if (route.name === 'library') return <LibraryPage />;
+  if (route.name === 'relight') return <RelightPage />;
   if (route.name === 'sprites') return <SpriteWizardPage projectId={route.params.projectId} />;
   if (route.name === 'not-found') return <NotFoundPage path={route.path} />;
   const tool = toolBySlug(route.name);
