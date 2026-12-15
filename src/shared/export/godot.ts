@@ -1,4 +1,5 @@
 import type { SheetLayout } from './sheet';
+import type { TilesetManifest } from './tileset-manifest';
 import { ExportError } from './types';
 
 export interface SpriteFramesOptions {
@@ -68,4 +69,48 @@ export function canvasTextureTres(options: CanvasTextureOptions): string {
   const diffuse = siblingFileName(options.diffuse);
   const normal = siblingFileName(options.normal);
   return `[gd_resource type="CanvasTexture" format=3]\n\n[ext_resource type="Texture2D" path=${quoted(diffuse)} id="1_diffuse"]\n[ext_resource type="Texture2D" path=${quoted(normal)} id="2_normal"]\n\n[resource]\ndiffuse_texture = ExtResource("1_diffuse")\nnormal_texture = ExtResource("2_normal")\n`;
+}
+
+const TERRAIN_BITS = [
+  ['right_side', 4],
+  ['bottom_right_corner', 8],
+  ['bottom_side', 16],
+  ['bottom_left_corner', 32],
+  ['left_side', 64],
+  ['top_left_corner', 128],
+  ['top_side', 1],
+  ['top_right_corner', 2],
+] as const;
+
+/** A Godot 4 TileSet with one atlas, one terrain set, and one terrain. */
+export function tileSetTres(manifest: TilesetManifest): string {
+  const image = siblingFileName(manifest.image);
+  const lines = [
+    '[gd_resource type="TileSet" format=3]',
+    '',
+    `[ext_resource type="Texture2D" path=${quoted(image)} id="1_tiles"]`,
+    '',
+    '[sub_resource type="TileSetAtlasSource" id="atlas_0"]',
+    'texture = ExtResource("1_tiles")',
+    `texture_region_size = Vector2i(${manifest.tileSize}, ${manifest.tileSize})`,
+  ];
+  for (const tile of manifest.tiles) {
+    const prefix = `${tile.atlas.x}:${tile.atlas.y}/0`;
+    lines.push(`${prefix} = 0`, `${prefix}/terrain_set = 0`, `${prefix}/terrain = 0`);
+    for (const [name, weight] of TERRAIN_BITS) {
+      if (manifest.layout === 'corner' && !name.endsWith('_corner')) continue;
+      if (tile.mask & weight) lines.push(`${prefix}/terrains_peering_bit/${name} = 0`);
+    }
+  }
+  lines.push(
+    '',
+    '[resource]',
+    `tile_size = Vector2i(${manifest.tileSize}, ${manifest.tileSize})`,
+    `terrain_set_0/mode = ${manifest.layout === 'blob' ? 0 : 1}`,
+    `terrain_set_0/terrain_0/name = ${quoted(manifest.terrain.name)}`,
+    `terrain_set_0/terrain_0/color = Color(${manifest.terrain.color.join(', ')})`,
+    'sources/0 = SubResource("atlas_0")',
+    '',
+  );
+  return lines.join('\n');
 }
