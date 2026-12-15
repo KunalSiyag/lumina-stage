@@ -1,5 +1,5 @@
 import '../sprite/sprite.css';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { PageHeader } from '../components/PageHeader';
 import { useLibrary } from '../library/libraryStore';
 import { openSavedProject, useProjectPersistence } from '../library/projectActions';
@@ -23,23 +23,77 @@ export function SpriteWizardPage({ projectId }: { projectId?: string }) {
 
   const bootstrapped = useProjectPersistence((state) => state.bootstrapped);
   const loading = useProjectPersistence((state) => state.loading);
-  const saving = useProjectPersistence((state) => state.saving);
   const error = useProjectPersistence((state) => state.error);
   const notice = useProjectPersistence((state) => state.notice);
   const noticeProjectId = useProjectPersistence((state) => state.noticeProjectId);
   const missingAssetIds = useProjectPersistence((state) => state.missingAssetIds);
   const routeMissingId = useProjectPersistence((state) => state.routeMissingId);
+  const routeErrorId = useProjectPersistence((state) => state.routeErrorId);
   const dismissNotice = useProjectPersistence((state) => state.dismissNotice);
   const dismissError = useProjectPersistence((state) => state.dismissError);
   const inLibrary = useLibrary((state) => Boolean(projectId && state.items.some((item) => item.id === projectId)));
 
-  // Reopen a saved project when a hash link targets `#/sprites/<projectId>` after boot.
-  useEffect(() => {
-    if (!bootstrapped || !projectId || projectId === openId || loading || saving || routeMissingId === projectId) return;
-    void openSavedProject(projectId, { makeActive: true });
-  }, [bootstrapped, projectId, openId, loading, saving, routeMissingId]);
+  // Handle each route projectId transition once per visit so editor-id changes or finished loads
+  // never revert local actions or retry a failed decode/storage open in a loop.
+  const handledRouteIdRef = useRef<string | undefined>(undefined);
 
-  const showRouteNotice = Boolean(projectId && projectId !== openId && !loading && (!inLibrary || routeMissingId === projectId));
+  useEffect(() => {
+    if (!bootstrapped) return;
+
+    if (!projectId) {
+      handledRouteIdRef.current = undefined;
+      const persistence = useProjectPersistence.getState();
+      if (persistence.routeMissingId !== null || persistence.routeErrorId !== null || persistence.bootAttemptedRouteId !== null) {
+        useProjectPersistence.setState({
+          routeMissingId: null,
+          routeErrorId: null,
+          bootAttemptedRouteId: null,
+          ...(persistence.routeErrorId !== null ? { error: null } : {}),
+        });
+      }
+      return;
+    }
+
+    if (handledRouteIdRef.current === projectId) return;
+    handledRouteIdRef.current = projectId;
+
+    const persistence = useProjectPersistence.getState();
+    if (persistence.bootAttemptedRouteId === projectId) {
+      useProjectPersistence.setState({ bootAttemptedRouteId: null });
+      return;
+    }
+    if (persistence.bootAttemptedRouteId !== null) {
+      useProjectPersistence.setState({ bootAttemptedRouteId: null });
+    }
+    if (persistence.routeErrorId !== null && persistence.routeErrorId !== projectId) {
+      useProjectPersistence.setState({ error: null, routeErrorId: null });
+    }
+
+    if (projectId === useSprite.getState().projectId) {
+      if (persistence.routeMissingId !== null) {
+        useProjectPersistence.setState({ routeMissingId: null });
+      }
+      return;
+    }
+
+    void openSavedProject(projectId, { makeActive: true });
+  }, [bootstrapped, projectId]);
+
+  useEffect(() => {
+    return () => {
+      if (useProjectPersistence.getState().bootAttemptedRouteId !== null) {
+        useProjectPersistence.setState({ bootAttemptedRouteId: null });
+      }
+    };
+  }, []);
+
+  const showRouteNotice = Boolean(
+    projectId &&
+      projectId !== openId &&
+      !loading &&
+      routeErrorId !== projectId &&
+      (!inLibrary || routeMissingId === projectId),
+  );
   const showSaveNotice = Boolean(saved && notice && noticeProjectId === openId);
 
   return (

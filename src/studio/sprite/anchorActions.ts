@@ -3,35 +3,44 @@ import { SAMPLE_ANCHOR_ID } from '../samples/sampleProject';
 import { sampleUrl } from '../samples/manifest';
 import { useSampleProject } from '../samples/sampleProjectStore';
 import { useSamples } from '../samples/samplesStore';
+import { beginProjectTransition, commitAdoptedSampleProject, getProjectOpSeq, isCurrentProjectOp } from '../library/projectActions';
 import { useAnchorFlow, type LocalWork } from './anchorFlow';
-import { useEditorFlow } from './editorFlow';
-import { useExportFlow } from './exportFlow';
 import { asGeminiError, attemptFrom, failureFrom, messageOf, type GenerationAttempt, type GenerationFailure } from './failure';
 import { useLedgerStore } from './ledgerStore';
 import { MAX_ANCHOR_BYTES, bytesFromBase64, candidateFromBytes, inspectAnchor } from './pipeline';
-import { useRepairFlow } from './repairFlow';
-import { useRepairHistory } from './repairHistory';
 import { useSprite } from './spriteStore';
-import { useStripFlow } from './stripFlow';
+
+let localWorkSeq = 0;
 
 /** Runs one local import. Only one runs at a time, and a failure shows its reason and changes nothing else. */
-async function runLocal(work: LocalWork, task: () => Promise<void>): Promise<void> {
+async function runLocal(
+  work: LocalWork,
+  task: (opSeq: number) => Promise<void>,
+  options: { transition?: boolean } = {},
+): Promise<void> {
   const flow = useAnchorFlow;
   if (flow.getState().busy !== null || flow.getState().generation.status === 'running') return;
+  const runId = ++localWorkSeq;
+  const opSeq = options.transition ? beginProjectTransition() : getProjectOpSeq();
   flow.setState({ busy: work, importError: null });
   try {
-    await task();
+    await task(opSeq);
   } catch (error) {
-    flow.setState({ importError: messageOf(error) });
+    if (runId === localWorkSeq && isCurrentProjectOp(opSeq)) {
+      flow.setState({ importError: messageOf(error) });
+    }
   } finally {
-    flow.setState({ busy: null });
+    if (runId === localWorkSeq && flow.getState().busy === work) {
+      flow.setState({ busy: null });
+    }
   }
 }
 
 /** The standalone sample anchor: Fox Mechanic becomes the candidate, ready to approve. Never calls Google. */
 export function loadSampleAnchor(): Promise<void> {
-  return runLocal('sample', async () => {
+  return runLocal('sample', async (opSeq) => {
     await useSamples.getState().load();
+    if (!isCurrentProjectOp(opSeq)) return;
     const { manifest, error } = useSamples.getState();
     if (!manifest) throw new Error(`The sample library could not load: ${error ?? 'no manifest'}.`);
     const asset = manifest.assets.find((candidate) => candidate.id === SAMPLE_ANCHOR_ID);
@@ -44,6 +53,7 @@ export function loadSampleAnchor(): Promise<void> {
       label: asset.name,
       sampleId: asset.id,
     });
+    if (!isCurrentProjectOp(opSeq)) return;
     if (candidate.image.width !== asset.width || candidate.image.height !== asset.height) {
       throw new Error(`${url} decodes to ${candidate.image.width}x${candidate.image.height}, but the manifest says ${asset.width}x${asset.height}.`);
     }
@@ -53,21 +63,22 @@ export function loadSampleAnchor(): Promise<void> {
 
 /** The full sample sprite project (anchor plus idle, walk and jump clips) becomes the project in progress. */
 export function loadFullSample(): Promise<void> {
-  return runLocal('sample-project', async () => {
-    const sample = await useSampleProject.getState().ensure();
-    const stats = await inspectAnchor(sample.anchor.image);
-    useStripFlow.getState().reset();
-    useEditorFlow.getState().reset();
-    useRepairFlow.getState().reset();
-    useRepairHistory.getState().reset();
-    useExportFlow.getState().reset();
-    useSprite.getState().adoptSampleProject(sample, stats);
-  });
+  return runLocal(
+    'sample-project',
+    async (opSeq) => {
+      const sample = await useSampleProject.getState().ensure();
+      if (!isCurrentProjectOp(opSeq)) return;
+      const stats = await inspectAnchor(sample.anchor.image);
+      if (!isCurrentProjectOp(opSeq)) return;
+      await commitAdoptedSampleProject(opSeq, sample, stats);
+    },
+    { transition: true },
+  );
 }
 
 /** An uploaded image becomes the candidate. The file is read in this browser and goes nowhere else. */
 export function importAnchorFile(file: File): Promise<void> {
-  return runLocal('upload', async () => {
+  return runLocal('upload', async (opSeq) => {
     if (file.size > MAX_ANCHOR_BYTES) throw new RangeError(`${file.name} is larger than 25 MB.`);
     let candidate;
     try {
@@ -80,6 +91,7 @@ export function importAnchorFile(file: File): Promise<void> {
       if (error instanceof RangeError) throw error;
       throw new Error(`${file.name} could not be read as an image: ${messageOf(error)}`, { cause: error });
     }
+    if (!isCurrentProjectOp(opSeq)) return;
     useSprite.getState().stageCandidate(candidate);
   });
 }

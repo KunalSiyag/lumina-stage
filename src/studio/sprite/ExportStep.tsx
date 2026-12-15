@@ -3,7 +3,7 @@ import type { ExportKind } from '../../shared/export/files';
 import { ProjectChooser } from '../components/ProjectChooser';
 import { RgbaCanvas } from '../components/RgbaCanvas';
 import { useLibrary } from '../library/libraryStore';
-import { openSavedProject } from '../library/projectActions';
+import { openSavedProject, useProjectPersistence } from '../library/projectActions';
 import { loadFullSample } from './anchorActions';
 import { useAnchorFlow } from './anchorFlow';
 import { EXPORT_KIND_LABELS, runProjectExport } from './exportActions';
@@ -46,6 +46,7 @@ export function ExportStep() {
 
   const sampleBusy = useAnchorFlow((state) => state.busy === 'sample-project');
   const sampleError = useAnchorFlow((state) => state.importError);
+  const persistenceBusy = useProjectPersistence((state) => state.loading || state.saving);
   const libraryItems = useLibrary((state) => state.items);
 
   // Subscribe to export flow changes and keep project scope aligned.
@@ -119,12 +120,11 @@ export function ExportStep() {
           <ProjectChooser
             heading="OR OPEN A SAVED PROJECT TO EXPORT"
             includeSample={false}
+            disabled={sampleBusy || persistenceBusy}
             testIdPrefix="export-empty-chooser"
             onSelect={(chosen) => {
               if (chosen.source === 'saved') {
-                void openSavedProject(chosen.id, { makeActive: true }).then((result) => {
-                  if (result.ok) useSprite.getState().setStep('export');
-                });
+                void openSavedProject(chosen.id, { makeActive: true, navigate: true, step: 'export' });
               }
             }}
           />
@@ -670,14 +670,12 @@ export function ExportStep() {
             <ProjectChooser
               heading="SWITCH SAVED PROJECT"
               includeSample={false}
-              disabled={busy}
+              disabled={busy || persistenceBusy}
               selected={persisted ? { source: 'saved', projectId } : null}
               testIdPrefix="export-saved-chooser"
               onSelect={(chosen) => {
                 if (chosen.source === 'saved' && chosen.id !== projectId) {
-                  void openSavedProject(chosen.id, { makeActive: true }).then((result) => {
-                    if (result.ok) useSprite.getState().setStep('export');
-                  });
+                  void openSavedProject(chosen.id, { makeActive: true, navigate: true, step: 'export' });
                 }
               }}
             />

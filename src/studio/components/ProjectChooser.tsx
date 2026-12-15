@@ -1,6 +1,7 @@
 import '../library/library.css';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLibrary } from '../library/libraryStore';
+import { getProjectOpSeq, isCurrentProjectOp } from '../library/projectActions';
 import { loadSampleForTool, loadSavedForTool } from '../library/projectLoader';
 import type { ChosenSpriteProject } from '../library/types';
 import { hrefFor } from '../router';
@@ -52,6 +53,14 @@ export function ProjectChooser({
   const setThumbDims = useLibrary((state) => state.setThumbDims);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const mountedRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (status === 'idle') void refresh();
@@ -61,33 +70,41 @@ export function ProjectChooser({
 
   async function pickSample() {
     if (locked) return;
+    const startHash = window.location.hash;
+    const startSeq = getProjectOpSeq();
     setBusyKey('sample');
     setError(null);
     try {
       const chosen = await loadSampleForTool();
+      if (!mountedRef.current || window.location.hash !== startHash || !isCurrentProjectOp(startSeq)) return;
       onSelect(chosen);
     } catch (err) {
+      if (!mountedRef.current) return;
       const msg = messageOf(err);
       setError(msg);
       onError?.(msg);
     } finally {
-      setBusyKey(null);
+      if (mountedRef.current) setBusyKey(null);
     }
   }
 
   async function pickSaved(projectId: string) {
     if (locked) return;
+    const startHash = window.location.hash;
+    const startSeq = getProjectOpSeq();
     setBusyKey(projectId);
     setError(null);
     try {
       const chosen = await loadSavedForTool(projectId);
+      if (!mountedRef.current || window.location.hash !== startHash || !isCurrentProjectOp(startSeq)) return;
       onSelect(chosen);
     } catch (err) {
+      if (!mountedRef.current) return;
       const msg = messageOf(err);
       setError(msg);
       onError?.(msg);
     } finally {
-      setBusyKey(null);
+      if (mountedRef.current) setBusyKey(null);
     }
   }
 

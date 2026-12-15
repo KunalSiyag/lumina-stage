@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { BlobImage } from '../components/BlobImage';
 import { PageHeader } from '../components/PageHeader';
 import { useLibrary } from '../library/libraryStore';
-import { deleteSavedProject, openSavedProject, startNewProject } from '../library/projectActions';
+import { deleteSavedProject, openSavedProject, startNewProject, useProjectPersistence } from '../library/projectActions';
 import { hrefFor } from '../router';
 
 function formatSavedTime(timestamp: number): string {
@@ -30,17 +30,26 @@ export function LibraryPage() {
   const refresh = useLibrary((state) => state.refresh);
   const setThumbDims = useLibrary((state) => state.setThumbDims);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [openError, setOpenError] = useState<string | null>(null);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
 
   const anyBusy = busyProjectId !== null || deletingProjectId !== null;
+  const visibleError = error ?? openError;
 
   async function handleOpen(projectId: string) {
     if (anyBusy) return;
     setConfirmDeleteId(null);
-    await openSavedProject(projectId, { navigate: true, makeActive: true });
+    setOpenError(null);
+    const result = await openSavedProject(projectId, { navigate: true, makeActive: true });
+    if (!result.ok && !result.cancelled) {
+      const message =
+        useProjectPersistence.getState().error ??
+        (result.notFound ? `Project "${projectId}" is no longer saved in this browser.` : 'Could not open saved project.');
+      setOpenError(message);
+    }
   }
 
   async function handleConfirmDelete(projectId: string) {
@@ -80,9 +89,9 @@ export function LibraryPage() {
         </a>
       </div>
 
-      {error && (
+      {visibleError && (
         <div className="st-banner error" role="alert" data-testid="library-error">
-          <p>{error}</p>
+          <p>{visibleError}</p>
         </div>
       )}
 
