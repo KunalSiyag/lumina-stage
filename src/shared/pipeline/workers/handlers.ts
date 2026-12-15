@@ -5,6 +5,7 @@ import { cropImage, type RgbaImage } from '../../image/rgba';
 import { alignClips, alignSingleFrame } from '../align';
 import { alphaBounds, alphaStats } from '../alpha';
 import { drawLayoutGuide } from '../guide';
+import { convertNanoBananaNormal, flipNormalGreen, inflateNormalMap } from '../normals';
 import { applyCellPatch, applyLocalCellEdit, buildCellMask, inspectBinaryMask } from '../repair';
 import { extractFrames, sliceFrames, sliceStrip } from '../slice';
 import { toErrorPayload, type WorkerRequest, type WorkerResponse } from './protocol';
@@ -78,6 +79,20 @@ async function run(request: WorkerRequest): Promise<{ result: unknown; transfer:
       const cellFrame = cropImage(nextStrip, box);
       const [hash, cellHash] = await Promise.all([rgbaHash(nextStrip), rgbaHash(cellFrame)]);
       return { result: { strip: nextStrip, hash, cellFrame, cellHash }, transfer: buffersOf([nextStrip, cellFrame]) };
+    }
+    case 'convertNormals': {
+      const { rawNormal, sprite, options } = request.payload;
+      const image = convertNanoBananaNormal(rawNormal, sprite, options);
+      return { result: { image, hash: await rgbaHash(image) }, transfer: buffersOf([image]) };
+    }
+    case 'inflateNormals': {
+      const { sprite, options } = request.payload;
+      const image = inflateNormalMap(sprite, options);
+      return { result: { image, hash: await rgbaHash(image) }, transfer: buffersOf([image]) };
+    }
+    case 'flipNormalGreen': {
+      const image = flipNormalGreen(request.payload.normalMap);
+      return { result: { image, hash: await rgbaHash(image) }, transfer: buffersOf([image]) };
     }
     default:
       throw new TypeError(`Unknown pipeline operation "${String((request as { op?: unknown }).op)}".`);

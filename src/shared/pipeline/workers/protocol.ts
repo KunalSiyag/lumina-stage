@@ -2,6 +2,7 @@ import type { Box, RgbaImage } from '../../image/rgba';
 import type { AlignOptions, AlignResult, AlignedFrame, AlignSettings, CellSize } from '../align';
 import type { AlphaStats } from '../alpha';
 import type { LayoutGuide } from '../guide';
+import type { ConvertNormalOptions, InflateNormalOptions } from '../normals';
 import type { BinaryMaskInspection, LocalCellEditOp } from '../repair';
 import type { SliceOptions, SliceResult } from '../slice';
 
@@ -38,6 +39,21 @@ export interface WorkerOps {
   localCellEdit: {
     payload: { strip: RgbaImage; box: Box; op: LocalCellEditOp };
     result: { strip: RgbaImage; hash: string; cellFrame: RgbaImage; cellHash: string };
+  };
+  /** Converts an NB3 camera-space normal map into a tangent-space normal map masked by `sprite`'s alpha. */
+  convertNormals: {
+    payload: { rawNormal: RgbaImage; sprite: RgbaImage; options?: ConvertNormalOptions };
+    result: { image: RgbaImage; hash: string };
+  };
+  /** Generates a deterministic tangent-space normal map via silhouette distance-transform inflation and luminance Sobel. */
+  inflateNormals: {
+    payload: { sprite: RgbaImage; options?: InflateNormalOptions };
+    result: { image: RgbaImage; hash: string };
+  };
+  /** Toggles between OpenGL Y+ and DirectX Y- normal maps by setting `G' = 255 - G` on every pixel. */
+  flipNormalGreen: {
+    payload: { normalMap: RgbaImage };
+    result: { image: RgbaImage; hash: string };
   };
 }
 

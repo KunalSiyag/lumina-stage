@@ -3,7 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import type { RgbaImage } from '../../../../src/shared/image/rgba';
 import { alignClips } from '../../../../src/shared/pipeline/align';
 import { alphaStats } from '../../../../src/shared/pipeline/alpha';
+import { convertNanoBananaNormal, flipNormalGreen, inflateNormalMap } from '../../../../src/shared/pipeline/normals';
 import { sliceFrames, sliceStrip } from '../../../../src/shared/pipeline/slice';
+import { buildAsymmetricSprite } from '../../../fixtures/normals/builders';
 import { handleRequest } from '../../../../src/shared/pipeline/workers/handlers';
 import type { WorkerRequest, WorkerResponse } from '../../../../src/shared/pipeline/workers/protocol';
 import { createWorkerClient, type WorkerLike } from '../../../../src/shared/pipeline/workers/client';
@@ -120,6 +122,59 @@ describe('worker message handlers (the pure core of every worker)', () => {
     expect(singleAlign.transfer).toHaveLength(1);
   });
 
+  it('convertNormals, inflateNormals and flipNormalGreen match direct calls, hash raw RGBA, and transfer buffers', async () => {
+    const sprite = buildAsymmetricSprite();
+    const rawNormal = blank(sprite.width, sprite.height);
+    fillRect(rawNormal, 0, 0, sprite.width, sprite.height, [0, 255, 128, 255]);
+
+    const convRes = await handleRequest({
+      id: 15,
+      op: 'convertNormals',
+      payload: { rawNormal, sprite, options: { flipGreen: false } },
+    });
+    expect(convRes.response.ok).toBe(true);
+    if (!convRes.response.ok) return;
+    const conv = convRes.response.result as { image: RgbaImage; hash: string };
+    const directConv = convertNanoBananaNormal(rawNormal, sprite);
+    expect(Buffer.from(conv.image.data).equals(Buffer.from(directConv.data))).toBe(true);
+    expect(conv.hash).toBe(crypto.createHash('sha256').update(Buffer.from(directConv.data)).digest('hex'));
+    expect(convRes.transfer).toEqual([conv.image.data.buffer]);
+
+    const infRes = await handleRequest({
+      id: 16,
+      op: 'inflateNormals',
+      payload: { sprite },
+    });
+    expect(infRes.response.ok).toBe(true);
+    if (!infRes.response.ok) return;
+    const inf = infRes.response.result as { image: RgbaImage; hash: string };
+    const directInf = inflateNormalMap(sprite);
+    expect(Buffer.from(inf.image.data).equals(Buffer.from(directInf.data))).toBe(true);
+    expect(inf.hash).toBe(crypto.createHash('sha256').update(Buffer.from(directInf.data)).digest('hex'));
+    expect(infRes.transfer).toEqual([inf.image.data.buffer]);
+
+    const flipRes = await handleRequest({
+      id: 17,
+      op: 'flipNormalGreen',
+      payload: { normalMap: inf.image },
+    });
+    expect(flipRes.response.ok).toBe(true);
+    if (!flipRes.response.ok) return;
+    const flipped = flipRes.response.result as { image: RgbaImage; hash: string };
+    const directFlip = flipNormalGreen(directInf);
+    expect(Buffer.from(flipped.image.data).equals(Buffer.from(directFlip.data))).toBe(true);
+    expect(flipped.hash).toBe(crypto.createHash('sha256').update(Buffer.from(directFlip.data)).digest('hex'));
+    expect(flipRes.transfer).toEqual([flipped.image.data.buffer]);
+
+    const badSize = await handleRequest({
+      id: 18,
+      op: 'convertNormals',
+      payload: { rawNormal: blank(4, 4), sprite },
+    });
+    expect(badSize.response).toMatchObject({ id: 18, ok: false, error: { name: 'RangeError' } });
+    expect(badSize.transfer).toEqual([]);
+  });
+
   it('turns a thrown error into a failed response instead of throwing', async () => {
     const bad = await handleRequest({ id: 6, op: 'extractFrames', payload: { image: strip(), boxes: [{ x: 190, y: 0, w: 50, h: 5 }] } });
     expect(bad.response).toMatchObject({ id: 6, ok: false, error: { name: 'RangeError' } });
@@ -213,6 +268,38 @@ describe('worker client', () => {
     expect(aligned[0]!.frames.map((frame) => [frame.image.width, frame.image.height])).toEqual(Array(3).fill([aligned[0]!.cell.w, aligned[0]!.cell.h]));
     const direct = alignClips([sliceFrames(source, { requested: 3 }).frames], { anchorHeight: 80 });
     expect(aligned[0]!.frames.map((frame) => [...frame.image.data])).toEqual(direct[0]!.frames.map((frame) => [...frame.image.data]));
+    client.terminate();
+  });
+
+  it('runs convertNormals, inflateNormals and flipNormalGreen across structured clones with buffer transfer', async () => {
+    const client = createWorkerClient(() => new CloningWorker());
+    const sprite = buildAsymmetricSprite();
+    const raw = blank(sprite.width, sprite.height);
+    fillRect(raw, 0, 0, sprite.width, sprite.height, [255, 128, 128, 255]);
+
+    const expectedConv = convertNanoBananaNormal(raw, sprite, { flipGreen: true });
+    const expectedInf = inflateNormalMap(sprite);
+    const expectedFlip = flipNormalGreen(expectedInf);
+
+    const rawCopy: RgbaImage = { width: raw.width, height: raw.height, data: new Uint8ClampedArray(raw.data) };
+    const spriteCopy1: RgbaImage = { width: sprite.width, height: sprite.height, data: new Uint8ClampedArray(sprite.data) };
+    const conv = await client.call(
+      'convertNormals',
+      { rawNormal: rawCopy, sprite: spriteCopy1, options: { flipGreen: true } },
+      [rawCopy.data.buffer as ArrayBuffer, spriteCopy1.data.buffer as ArrayBuffer],
+    );
+    expect(rawCopy.data.byteLength).toBe(0);
+    expect(spriteCopy1.data.byteLength).toBe(0);
+    expect(Buffer.from(conv.image.data).equals(Buffer.from(expectedConv.data))).toBe(true);
+
+    const spriteCopy2: RgbaImage = { width: sprite.width, height: sprite.height, data: new Uint8ClampedArray(sprite.data) };
+    const inf = await client.call('inflateNormals', { sprite: spriteCopy2 }, [spriteCopy2.data.buffer as ArrayBuffer]);
+    expect(spriteCopy2.data.byteLength).toBe(0);
+    expect(Buffer.from(inf.image.data).equals(Buffer.from(expectedInf.data))).toBe(true);
+
+    const flp = await client.call('flipNormalGreen', { normalMap: inf.image }, [inf.image.data.buffer as ArrayBuffer]);
+    expect(inf.image.data.byteLength).toBe(0);
+    expect(Buffer.from(flp.image.data).equals(Buffer.from(expectedFlip.data))).toBe(true);
     client.terminate();
   });
 
