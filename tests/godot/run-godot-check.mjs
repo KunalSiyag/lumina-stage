@@ -280,7 +280,7 @@ async function prepareBundleProject(path) {
   await copyFile(join(HERE, 'project.godot'), join(project, 'project.godot'));
   await copyFile(join(HERE, 'check.gd'), join(project, 'check.gd'));
   await writeFiles(project, entries);
-  return { project, root: 'res://', stem, mode: 'lit', kind: 'spriteframes' };
+  return { project, root: 'res://', stem, mode: 'bundle', kind: 'spriteframes' };
 }
 
 function runGodot(project, scriptArgs) {

@@ -12,6 +12,7 @@ export const EXPORT_KIND_LABELS: Record<ExportKind, string> = {
   zip: 'Individual-frame ZIP',
   gif: 'Animated GIF',
   apng: 'Lossless APNG',
+  godot: 'Godot 4 sprite bundle',
 };
 
 /**

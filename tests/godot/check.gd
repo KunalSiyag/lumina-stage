@@ -8,6 +8,13 @@ func _init() -> void:
 	var root = str(args[0])
 	var stem = str(args[1])
 	var mode = str(args[2])
+	if mode == "bundle":
+		if not check_downloaded_bundle(root, stem):
+			quit(1)
+			return
+		print("GODOT BUNDLE CHECK OK root=", root, " stem=", stem)
+		quit(0)
+		return
 	var unlit_path = root + stem + ".tres"
 	if not check_sprite_frames(unlit_path, false, root, stem):
 		quit(1)
@@ -21,6 +28,69 @@ func _init() -> void:
 	print("GODOT CHECK OK root=", root, " stem=", stem, " mode=", mode)
 	quit(0)
 
+func check_downloaded_bundle(root: String, stem: String) -> bool:
+	var unlit_resource = load(root + stem + ".tres")
+	var lit_resource = load(root + stem + "_lit.tres")
+	if unlit_resource == null or not unlit_resource is SpriteFrames or lit_resource == null or not lit_resource is SpriteFrames:
+		print("BUNDLE CHECK FAILED: unlit and lit resources must both load as SpriteFrames")
+		return false
+	var unlit = unlit_resource as SpriteFrames
+	var lit = lit_resource as SpriteFrames
+	var names = unlit.get_animation_names()
+	if names.is_empty() or names.size() != lit.get_animation_names().size():
+		print("BUNDLE CHECK FAILED: animation counts differ or are empty")
+		return false
+	for animation in names:
+		if not lit.has_animation(animation):
+			print("BUNDLE CHECK FAILED: lit resource lacks animation ", animation)
+			return false
+		var count = unlit.get_frame_count(animation)
+		if count < 1 or count != lit.get_frame_count(animation):
+			print("BUNDLE CHECK FAILED: ", animation, " frame counts differ or are empty")
+			return false
+		var speed = unlit.get_animation_speed(animation)
+		if speed <= 0.0 or not is_equal_approx(speed, lit.get_animation_speed(animation)) or unlit.get_animation_loop(animation) != lit.get_animation_loop(animation):
+			print("BUNDLE CHECK FAILED: ", animation, " speed or loop differs")
+			return false
+		print("BUNDLE ANIMATION name=", animation, " frames=", count, " fps=", speed, " loop=", unlit.get_animation_loop(animation))
+		for frame_index in count:
+			var unlit_texture = unlit.get_frame_texture(animation, frame_index)
+			var lit_texture = lit.get_frame_texture(animation, frame_index)
+			if unlit_texture == null or not unlit_texture is AtlasTexture or lit_texture == null or not lit_texture is AtlasTexture:
+				print("BUNDLE CHECK FAILED: ", animation, " frame ", frame_index, " is not AtlasTexture in both resources")
+				return false
+			var unlit_frame = unlit_texture as AtlasTexture
+			var lit_frame = lit_texture as AtlasTexture
+			if unlit_frame.region != lit_frame.region:
+				print("BUNDLE CHECK FAILED: ", animation, " frame ", frame_index, " regions differ")
+				return false
+			if unlit.get_frame_duration(animation, frame_index) <= 0.0 or not is_equal_approx(unlit.get_frame_duration(animation, frame_index), lit.get_frame_duration(animation, frame_index)):
+				print("BUNDLE CHECK FAILED: ", animation, " frame ", frame_index, " duration differs or is non-positive")
+				return false
+			var region = unlit_frame.region
+			var color = unlit_frame.atlas
+			if color == null or color.resource_path != root + stem + ".png":
+				print("BUNDLE CHECK FAILED: ", animation, " frame ", frame_index, " has an invalid diffuse atlas")
+				return false
+			var atlas_size = color.get_size()
+			if region.position.x < 0.0 or region.position.y < 0.0 or region.size.x <= 0.0 or region.size.y <= 0.0 or region.end.x > atlas_size.x or region.end.y > atlas_size.y:
+				print("BUNDLE CHECK FAILED: ", animation, " frame ", frame_index, " out-of-bounds rectangle ", region, " against ", atlas_size)
+				return false
+			var canvas = lit_frame.atlas as CanvasTexture
+			if canvas == null or canvas.resource_path != root + stem + "_canvas.tres":
+				print("BUNDLE CHECK FAILED: ", animation, " frame ", frame_index, " has an invalid CanvasTexture atlas")
+				return false
+			var diffuse = canvas.diffuse_texture
+			var normal = canvas.normal_texture
+			if diffuse == null or normal == null or diffuse.resource_path != root + stem + ".png" or normal.resource_path != root + stem + "_n.png":
+				print("BUNDLE CHECK FAILED: ", animation, " frame ", frame_index, " diffuse/normal paths are invalid")
+				return false
+			if diffuse.get_size() != normal.get_size() or diffuse.get_size() != atlas_size:
+				print("BUNDLE CHECK FAILED: ", animation, " frame ", frame_index, " diffuse/normal/atlas dimensions differ")
+				return false
+			print("BUNDLE FRAME animation=", animation, " index=", frame_index, " duration=", unlit.get_frame_duration(animation, frame_index), " region=", region, " atlas=", atlas_size)
+	print("BUNDLE RESOURCES OK: matching clips, durations, regions, imported diffuse/normal textures, and sibling CanvasTexture bindings")
+	return true
 func check_sprite_frames(path: String, expect_lit: bool, root: String, stem: String) -> bool:
 	var frames_resource = load(path)
 	if frames_resource == null or not frames_resource is SpriteFrames:

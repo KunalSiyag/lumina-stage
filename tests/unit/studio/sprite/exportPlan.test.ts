@@ -124,6 +124,7 @@ describe('exportPlan pure helpers', () => {
       zip: 'hero-fox-frames.zip',
       gif: 'hero-fox-walk.gif',
       apng: 'hero-fox-walk.png',
+      godot: 'hero-fox-godot.zip',
     });
     expect(plan.selectedTiming).toEqual({
       fps: 12,
@@ -140,6 +141,7 @@ describe('exportPlan pure helpers', () => {
     const zipReq = buildExportRequest('zip', plan);
     const gifReq = buildExportRequest('gif', plan);
     const apngReq = buildExportRequest('apng', plan);
+    const godotReq = buildExportRequest('godot', plan);
 
     expect(sheetReq).toMatchObject({ kind: 'sheet', baseName: 'hero-fox', columns: 4 });
     expect(tpReq).toMatchObject({ kind: 'texturepacker', baseName: 'hero-fox', columns: 4 });
@@ -148,6 +150,7 @@ describe('exportPlan pure helpers', () => {
     if (sheetReq.kind === 'sheet') expect(sheetReq.clips.map((c) => c.name)).toEqual(['idle', 'walk']);
     if (gifReq.kind === 'gif') expect(gifReq.clip.name).toBe('walk');
     if (apngReq.kind === 'apng') expect(apngReq.clip.name).toBe('walk');
+    expect(godotReq).toMatchObject({ kind: 'godot', baseName: 'hero-fox', columns: 4 });
   });
 
   it('reports mixed cell dimensions as a non-crashing issue instead of throwing', () => {

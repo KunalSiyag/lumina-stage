@@ -1,6 +1,7 @@
 import { asepriteJson } from './aseprite';
 import { encodeApng } from './apng';
 import { encodeGif } from './gif';
+import { godotSpriteBundle } from './godot';
 import { encodeSheet, layoutSheet } from './sheet';
 import { texturePackerJson } from './tpjson';
 import { ExportError, type ExportClip } from './types';
@@ -15,11 +16,11 @@ export interface ExportFile {
 }
 
 export interface ClipsRequest {
-  kind: 'sheet' | 'texturepacker' | 'aseprite' | 'zip';
+  kind: 'sheet' | 'texturepacker' | 'aseprite' | 'zip' | 'godot';
   clips: ExportClip[];
   /** Used as the file name stem; unsafe characters are replaced. */
   baseName: string;
-  /** Sheet columns for `sheet`, `texturepacker` and `aseprite` (default 4). */
+  /** Sheet columns for `sheet`, `texturepacker`, `aseprite`, and `godot` (default 4). */
   columns?: number;
 }
 
@@ -60,6 +61,12 @@ export function runExport(request: ExportRequest): ExportFile {
       return textFile(`${stem}-aseprite.json`, 'application/json', asepriteJson(layoutSheet(request.clips, { columns: request.columns }), { image: `${stem}.png` }));
     case 'zip':
       return { name: `${stem}-frames.zip`, mime: 'application/zip', bytes: zipClipFrames(request.clips) };
+    case 'godot':
+      return {
+        name: `${stem}-godot.zip`,
+        mime: 'application/zip',
+        bytes: godotSpriteBundle(request.clips, { baseName: stem, columns: request.columns }),
+      };
     case 'gif':
       return {
         name: `${stem}-${safeFileStem(request.clip.name)}.gif`,

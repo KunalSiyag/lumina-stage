@@ -556,6 +556,59 @@ export function ExportStep() {
               })}
             </div>
           </section>
+
+          <section className="st-panel st-source" aria-label="Godot 4 sprite bundle" data-testid="export-godot-group">
+            <div className="st-sec-head">
+              <span>3 · GODOT 4 — COMPLETE IMPORT-FIRST PACKAGE</span>
+              <span className="st-chip">6 files</span>
+            </div>
+            <p className="st-fine">
+              One flat ZIP with the ordered color sheet, a matching OpenGL Y+ normal sheet generated locally by silhouette inflation,
+              unlit SpriteFrames, CanvasTexture, lit SpriteFrames, and import-first instructions.
+            </p>
+            <div className="st-export-cards">
+              <article
+                className={`st-export-card${flow.completed.godot ? ' done' : ''}${busyKind === 'godot' ? ' busy' : ''}`}
+                data-testid="export-card-godot"
+                data-done={flow.completed.godot ? 'true' : 'false'}
+              >
+                <div className="st-export-card-head">
+                  <h3>Godot 4 sprite bundle</h3>
+                  <span className="st-chip">ZIP · SpriteFrames</span>
+                </div>
+                <p className="st-mono st-export-filename" data-testid="export-filename-godot">
+                  {plan.filenames.godot ?? '—'}
+                </p>
+                <p className="st-fine st-export-card-desc" data-testid="export-godot-contents">
+                  {plan.baseName}.png · {plan.baseName}_n.png · {plan.baseName}.tres · {plan.baseName}_canvas.tres ·{' '}
+                  {plan.baseName}_lit.tres · README.txt
+                </p>
+                <p className="st-banner st-export-godot-import">
+                  Copy all six files into one Godot project folder, then open or focus the editor and wait for both PNGs to import
+                  before loading the resources or running a script.
+                </p>
+                <div className="st-export-card-foot">
+                  <button
+                    type="button"
+                    className="st-btn-accent"
+                    disabled={busy || !plan.ready}
+                    data-testid="export-download-godot"
+                    data-kind="godot"
+                    data-busy={busyKind === 'godot' ? 'true' : 'false'}
+                    data-done={flow.completed.godot ? 'true' : 'false'}
+                    onClick={() => void runProjectExport('godot')}
+                  >
+                    {busyKind === 'godot' ? 'Building bundle…' : 'Download Godot ZIP'}
+                  </button>
+                  {flow.completed.godot && (
+                    <span className="st-mono st-export-receipt" data-testid="export-done-godot">
+                      {formatBytes(flow.completed.godot.byteLength)}
+                    </span>
+                  )}
+                </div>
+              </article>
+            </div>
+          </section>
         </div>
 
         <aside className="st-export-sidebar" aria-label="Sheet layout preview and clip order">

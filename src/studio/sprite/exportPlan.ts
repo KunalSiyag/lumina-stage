@@ -154,6 +154,7 @@ export function buildExportPlan(
     zip: exportable.length > 0 ? `${baseName}-frames.zip` : null,
     gif: selectedClipStem ? `${baseName}-${selectedClipStem}.gif` : null,
     apng: selectedClipStem ? `${baseName}-${selectedClipStem}.png` : null,
+    godot: exportable.length > 0 ? `${baseName}-godot.zip` : null,
   };
 
   let selectedTiming: SelectedClipTiming | null = null;
@@ -265,6 +266,7 @@ export function buildExportRequest(kind: ExportKind, plan: ExportPlan): ExportRe
     case 'sheet':
     case 'texturepacker':
     case 'aseprite':
+    case 'godot':
       return {
         kind,
         clips: plan.clips,

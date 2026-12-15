@@ -1,6 +1,9 @@
-import type { SheetLayout } from './sheet';
+import { inflateNormalMap } from '../pipeline/normals';
+import { encodePng } from './png';
+import { encodeSheet, type SheetLayout } from './sheet';
 import type { TilesetManifest } from './tileset-manifest';
-import { ExportError } from './types';
+import { ExportError, type ExportClip } from './types';
+import { zipEntries } from './zip';
 
 export interface SpriteFramesOptions {
   /** Sibling color-sheet PNG, for example `hero.png`. */
@@ -69,6 +72,43 @@ export function canvasTextureTres(options: CanvasTextureOptions): string {
   const diffuse = siblingFileName(options.diffuse);
   const normal = siblingFileName(options.normal);
   return `[gd_resource type="CanvasTexture" format=3]\n\n[ext_resource type="Texture2D" path=${quoted(diffuse)} id="1_diffuse"]\n[ext_resource type="Texture2D" path=${quoted(normal)} id="2_normal"]\n\n[resource]\ndiffuse_texture = ExtResource("1_diffuse")\nnormal_texture = ExtResource("2_normal")\n`;
+}
+
+export interface GodotSpriteBundleOptions {
+  /** Safe file stem shared by the five generated resource files. */
+  baseName: string;
+  columns?: number;
+}
+
+export const GODOT_BUNDLE_README = `Godot 4 sprite bundle
+
+Copy all six files into the same folder in your Godot project. Open or focus the Godot editor and wait for it to import both PNG files before you load the .tres resources or run a script that uses them. Do not load the resources before that import finishes.
+
+<name>.tres contains the unlit SpriteFrames animations. <name>_lit.tres contains the same animations lit through <name>_canvas.tres, which binds the color sheet to <name>_n.png. The normal sheet uses the OpenGL Y+ convention and is generated locally by silhouette inflation.
+
+All resource paths are relative to this folder, so the files must stay together.
+`;
+
+/** A flat six-file Godot package with a deterministic OpenGL Y+ normal sheet. */
+export function godotSpriteBundle(
+  clips: readonly ExportClip[],
+  options: GodotSpriteBundleOptions,
+): Uint8Array<ArrayBuffer> {
+  const stem = siblingFileName(options.baseName);
+  const colorName = `${stem}.png`;
+  const normalName = `${stem}_n.png`;
+  const canvasName = `${stem}_canvas.tres`;
+  const { png, image, layout } = encodeSheet(clips, { columns: options.columns });
+  const normal = inflateNormalMap(image);
+  const encoder = new TextEncoder();
+  return zipEntries([
+    { name: colorName, data: png },
+    { name: normalName, data: encodePng(normal) },
+    { name: `${stem}.tres`, data: encoder.encode(spriteFramesTres(layout, { image: colorName })) },
+    { name: canvasName, data: encoder.encode(canvasTextureTres({ diffuse: colorName, normal: normalName })) },
+    { name: `${stem}_lit.tres`, data: encoder.encode(litSpriteFramesTres(layout, { canvasTexture: canvasName })) },
+    { name: 'README.txt', data: encoder.encode(GODOT_BUNDLE_README) },
+  ]);
 }
 
 const TERRAIN_BITS = [

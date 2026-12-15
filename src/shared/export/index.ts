@@ -2,7 +2,7 @@ export { apngDelay, encodeApng, type ApngOptions } from './apng';
 export { asepriteJson, frameDurationMs, type AsepriteOptions } from './aseprite';
 export { runExport, safeFileStem, type ClipRequest, type ClipsRequest, type ExportFile, type ExportKind, type ExportRequest } from './files';
 export { encodeGif, gifDelayCs, GIF_ALPHA_THRESHOLD, type GifOptions } from './gif';
-export { canvasTextureTres, litSpriteFramesTres, spriteFramesTres, tileSetTres, type CanvasTextureOptions, type LitSpriteFramesOptions, type SpriteFramesOptions } from './godot';
+export { canvasTextureTres, GODOT_BUNDLE_README, godotSpriteBundle, litSpriteFramesTres, spriteFramesTres, tileSetTres, type CanvasTextureOptions, type GodotSpriteBundleOptions, type LitSpriteFramesOptions, type SpriteFramesOptions } from './godot';
 export { BLOB_MASKS, CORNER_MASKS, type TilesetLayout, type TilesetManifest, type TilesetManifestTile, type TilesetTerrainColor } from './tileset-manifest';
 export { encodePng } from './png';
 export { buildSheet, encodeSheet, layoutSheet, DEFAULT_COLUMNS, type SheetClip, type SheetFrame, type SheetLayout, type SheetOptions } from './sheet';

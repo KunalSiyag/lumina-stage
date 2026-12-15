@@ -261,6 +261,44 @@ describe('Export step (VAL-EXPORT-007 & m2-downloads)', () => {
     });
   }, 30_000);
 
+  it('downloads the complete six-file Godot package from the keyless sample', async () => {
+    stubFetch();
+    const downloads = installDownloadCapture();
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(within(await screen.findByTestId('wizard-step-export')).getByRole('button'));
+    await user.click(screen.getByTestId('export-load-sample'));
+    await waitFor(() => expect(screen.getByTestId('step-export')).toHaveAttribute('data-state', 'ready'));
+
+    await user.click(screen.getByTestId('export-download-godot'));
+    await waitFor(() => expect(exportState().completed.godot).toBeTruthy(), { timeout: 20_000 });
+    expect(exportState().lastExport).toMatchObject({ kind: 'godot', name: 'fox-mechanic-sample-godot.zip' });
+
+    const files = await downloads.flush();
+    expect(files).toHaveLength(1);
+    const entries = unzipSync(files[0]!.bytes);
+    const stem = 'fox-mechanic-sample';
+    expect(Object.keys(entries)).toEqual([
+      `${stem}.png`,
+      `${stem}_n.png`,
+      `${stem}.tres`,
+      `${stem}_canvas.tres`,
+      `${stem}_lit.tres`,
+      'README.txt',
+    ]);
+    const color = PNG.sync.read(Buffer.from(entries[`${stem}.png`]!));
+    const normal = PNG.sync.read(Buffer.from(entries[`${stem}_n.png`]!));
+    expect([normal.width, normal.height]).toEqual([color.width, color.height]);
+    expect(new TextDecoder().decode(entries['README.txt'])).toMatch(/copy all six files/i);
+    for (const name of [`${stem}.tres`, `${stem}_canvas.tres`, `${stem}_lit.tres`]) {
+      const resource = new TextDecoder().decode(entries[name]);
+      for (const match of resource.matchAll(/path="([^"]+)"/g)) {
+        expect(Object.hasOwn(entries, match[1]!)).toBe(true);
+      }
+    }
+  }, 30_000);
+
   it('shows a visible busy state while high-entropy GIF quantization runs off the UI thread', async () => {
     stubFetch();
     const downloads = installDownloadCapture();

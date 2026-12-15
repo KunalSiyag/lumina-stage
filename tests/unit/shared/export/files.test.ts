@@ -43,6 +43,36 @@ describe('runExport, the single entry point the downloads and the worker call', 
     expect(parseApng(apng.bytes).frames).toHaveLength(6);
   });
 
+  it('packages exactly six import-first Godot files with sibling resources and matching sheets', () => {
+    const bundle = runExport({ kind: 'godot', clips, baseName: 'hero', columns: 4 });
+    expect([bundle.name, bundle.mime]).toEqual(['hero-godot.zip', 'application/zip']);
+    const entries = unzipSync(bundle.bytes);
+    expect(Object.keys(entries)).toEqual([
+      'hero.png',
+      'hero_n.png',
+      'hero.tres',
+      'hero_canvas.tres',
+      'hero_lit.tres',
+      'README.txt',
+    ]);
+    for (const bytes of Object.values(entries)) expect(bytes.byteLength).toBeGreaterThan(0);
+
+    const color = PNG.sync.read(Buffer.from(entries['hero.png']!));
+    const normal = PNG.sync.read(Buffer.from(entries['hero_n.png']!));
+    expect([normal.width, normal.height]).toEqual([color.width, color.height]);
+
+    const readme = new TextDecoder().decode(entries['README.txt']);
+    expect(readme).toMatch(/copy all six files/i);
+    expect(readme).toMatch(/focus|open/i);
+    expect(readme).toMatch(/import.*before.*load|before.*load.*import/is);
+    for (const name of ['hero.tres', 'hero_canvas.tres', 'hero_lit.tres']) {
+      const text = new TextDecoder().decode(entries[name]);
+      for (const match of text.matchAll(/path="([^"]+)"/g)) {
+        expect(Object.hasOwn(entries, match[1]!), `${name} references ${match[1]}`).toBe(true);
+      }
+    }
+  });
+
   it('honours the column count for the sheet and both JSON files', () => {
     const sheet = runExport({ kind: 'sheet', clips, baseName: 'hero', columns: 5 });
     expect(PNG.sync.read(Buffer.from(sheet.bytes)).width).toBe(320);
