@@ -1,0 +1,105 @@
+extends SceneTree
+
+func _init() -> void:
+	var args = OS.get_cmdline_user_args()
+	if args.size() != 3:
+		quit(2)
+		return
+	var root = str(args[0])
+	var stem = str(args[1])
+	var mode = str(args[2])
+	var unlit_path = root + stem + ".tres"
+	if not check_sprite_frames(unlit_path, false, root, stem):
+		quit(1)
+		return
+	if mode == "lit":
+		var lit_path = root + stem + "_lit.tres"
+		if not check_sprite_frames(lit_path, true, root, stem):
+			quit(1)
+			return
+		print("LIT COMPARISON OK: unlit and lit matched animation names, counts, speeds, loops, durations, and regions")
+	print("GODOT CHECK OK root=", root, " stem=", stem, " mode=", mode)
+	quit(0)
+
+func check_sprite_frames(path: String, expect_lit: bool, root: String, stem: String) -> bool:
+	var frames_resource = load(path)
+	if frames_resource == null or not frames_resource is SpriteFrames:
+		print("CHECK FAILED: ", path, " did not load as SpriteFrames")
+		return false
+	var sprite_frames = frames_resource as SpriteFrames
+	var names = sprite_frames.get_animation_names()
+	if names.size() != 2 or not sprite_frames.has_animation(&"idle") or not sprite_frames.has_animation(&"run"):
+		print("CHECK FAILED: ", path, " animation set was ", names, ", expected exactly [idle, run]")
+		return false
+	var expected_counts = {&"idle": 4, &"run": 6}
+	var expected_speeds = {&"idle": 8.0, &"run": 12.0}
+	var global_index = 0
+	for animation in [&"idle", &"run"]:
+		var count = sprite_frames.get_frame_count(animation)
+		if count != expected_counts[animation]:
+			print("CHECK FAILED: ", animation, " frame count ", count, ", expected ", expected_counts[animation])
+			return false
+		var speed = sprite_frames.get_animation_speed(animation)
+		if not is_equal_approx(speed, expected_speeds[animation]):
+			print("CHECK FAILED: ", animation, " speed ", speed, ", expected ", expected_speeds[animation])
+			return false
+		if not sprite_frames.get_animation_loop(animation):
+			print("CHECK FAILED: ", animation, " loop was false, expected true")
+			return false
+		print("ANIMATION name=", animation, " frames=", count, " fps=", speed, " loop=true")
+		for frame_index in count:
+			var duration = sprite_frames.get_frame_duration(animation, frame_index)
+			var texture = sprite_frames.get_frame_texture(animation, frame_index)
+			if texture == null or not texture is AtlasTexture:
+				print("CHECK FAILED: ", animation, " frame ", frame_index, " texture was not AtlasTexture")
+				return false
+			var atlas_texture = texture as AtlasTexture
+			var region = atlas_texture.region
+			var atlas = atlas_texture.atlas
+			if atlas == null:
+				print("CHECK FAILED: ", animation, " frame ", frame_index, " had no atlas")
+				return false
+			print("FRAME animation=", animation, " index=", frame_index, " duration=", duration, " region=", region, " atlas=", atlas.get_class(), " path=", atlas.resource_path)
+			if duration <= 0.0:
+				print("CHECK FAILED: ", animation, " frame ", frame_index, " non-positive duration ", duration)
+				return false
+			var atlas_width = atlas.get_width()
+			var atlas_height = atlas.get_height()
+			if atlas_width != 256 or atlas_height != 192:
+				print("CHECK FAILED: ", animation, " frame ", frame_index, " atlas dimensions ", atlas_width, "x", atlas_height, ", expected 256x192")
+				return false
+			if region.position.x < 0.0 or region.position.y < 0.0 or region.size.x <= 0.0 or region.size.y <= 0.0 or region.end.x > atlas_width or region.end.y > atlas_height:
+				print("CHECK FAILED: ", animation, " frame ", frame_index, " out-of-bounds rectangle ", region, " against 256x192 atlas")
+				return false
+			var expected_region = Rect2((global_index % 4) * 64, floori(float(global_index) / 4.0) * 64, 64, 64)
+			if region != expected_region:
+				print("CHECK FAILED: ", animation, " frame ", frame_index, " region ", region, ", expected ", expected_region)
+				return false
+			if expect_lit:
+				if not atlas is CanvasTexture:
+					print("CHECK FAILED: ", animation, " frame ", frame_index, " atlas was ", atlas.get_class(), ", expected CanvasTexture")
+					return false
+				var canvas = atlas as CanvasTexture
+				if canvas.resource_path != root + stem + "_canvas.tres":
+					print("CHECK FAILED: ", animation, " frame ", frame_index, " CanvasTexture path ", canvas.resource_path)
+					return false
+				var diffuse = canvas.diffuse_texture
+				var normal = canvas.normal_texture
+				if diffuse == null or normal == null:
+					print("CHECK FAILED: ", canvas.resource_path, " missing diffuse or normal texture")
+					return false
+				if diffuse.resource_path != root + stem + ".png" or normal.resource_path != root + stem + "_n.png":
+					print("CHECK FAILED: ", canvas.resource_path, " diffuse=", diffuse.resource_path, " normal=", normal.resource_path)
+					return false
+				if diffuse.get_width() != normal.get_width() or diffuse.get_height() != normal.get_height() or diffuse.get_width() != 256 or diffuse.get_height() != 192:
+					print("CHECK FAILED: diffuse/normal dimensions differ or are not 256x192: diffuse=", diffuse.get_size(), " normal=", normal.get_size())
+					return false
+				if frame_index == 0:
+					print("CANVAS diffuse=", diffuse.resource_path, " normal=", normal.resource_path, " dimensions=", diffuse.get_size())
+			else:
+				if atlas.resource_path != root + stem + ".png":
+					print("CHECK FAILED: ", animation, " frame ", frame_index, " resolved atlas ", atlas.resource_path, ", expected ", root + stem + ".png")
+					return false
+			global_index += 1
+	print("SPRITEFRAMES OK path=", path, " atlas_kind=", "CanvasTexture" if expect_lit else "Texture2D")
+	return true

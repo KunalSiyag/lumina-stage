@@ -21,7 +21,7 @@ export default defineConfig([
     languageOptions: { globals: globals.worker },
   },
   {
-    files: ['*.config.{js,ts}', 'scripts/**/*.{js,mjs}', 'tests/**/*.{ts,tsx}'],
+    files: ['*.config.{js,ts}', 'scripts/**/*.{js,mjs}', 'tests/**/*.{ts,tsx,mjs}'],
     languageOptions: { globals: globals.node },
   },
   {
