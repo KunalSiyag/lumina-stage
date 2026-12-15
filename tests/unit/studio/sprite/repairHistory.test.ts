@@ -1,9 +1,14 @@
+import 'fake-indexeddb/auto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BYOK_STORAGE_KEY, setLedgerHook } from '../../../../src/shared/gemini';
 import { rgbaHash } from '../../../../src/shared/image/hash';
-import { cloneImage, createImage, type Box } from '../../../../src/shared/image/rgba';
+import { cloneImage, createImage, type Box, type RgbaImage } from '../../../../src/shared/image/rgba';
+import { deleteStudioDatabase, loadProject, saveProject } from '../../../../src/shared/store';
+import { decodeLoadedProject, encodeSpriteProject } from '../../../../src/studio/library/projectCodec';
+import type { SampleManifest } from '../../../../src/studio/samples/manifest';
+import { buildSampleSpriteProject } from '../../../../src/studio/samples/sampleProject';
 import {
   applyLocalCellOperation,
   applyLocalCellPatch,
@@ -22,7 +27,7 @@ import { inspectAnchor } from '../../../../src/studio/sprite/pipeline';
 import { useSprite } from '../../../../src/studio/sprite/spriteStore';
 import { useStripFlow } from '../../../../src/studio/sprite/stripFlow';
 import { adoptStrip } from '../../../../src/studio/sprite/stripImport';
-import { ensureSlice, sliceView } from '../../../../src/studio/sprite/stripSlicing';
+import { applyStripManualBoxes, ensureSlice, sliceView } from '../../../../src/studio/sprite/stripSlicing';
 import { inProcessPipelineClient } from '../../../fixtures/pipeline-worker';
 
 vi.mock('../../../../src/shared/pipeline/workers', async () => {
@@ -324,4 +329,223 @@ describe('VAL-SPRITE-010: repair history command, local byte restoration, and at
     expect(historySnapshot().redoDepth).toBe(0);
     expect(useSprite.getState().strips.find((s) => s.assetId === stripId)!.hash).toBe(afterFlipStripHash);
   });
+});
+
+function fillBlock(image: RgbaImage, x: number, y: number, w: number, h: number, rgba: readonly [number, number, number, number]): void {
+  for (let row = y; row < y + h; row += 1) {
+    for (let col = x; col < x + w; col += 1) {
+      if (col < 0 || row < 0 || col >= image.width || row >= image.height) continue;
+      const i = (row * image.width + col) * 4;
+      image.data[i] = rgba[0];
+      image.data[i + 1] = rgba[1];
+      image.data[i + 2] = rgba[2];
+      image.data[i + 3] = rgba[3];
+    }
+  }
+}
+
+function countColor(image: RgbaImage, rgba: readonly [number, number, number, number]): number {
+  let hits = 0;
+  for (let i = 0; i < image.data.length; i += 4) {
+    if (
+      image.data[i] === rgba[0] &&
+      image.data[i + 1] === rgba[1] &&
+      image.data[i + 2] === rgba[2] &&
+      image.data[i + 3] === rgba[3]
+    ) {
+      hits += 1;
+    }
+  }
+  return hits;
+}
+
+describe('repairActions.updateLinkedClips shared-cell growth without sourceFrames', () => {
+  afterEach(async () => {
+    await deleteStudioDatabase();
+  });
+
+  it('uses the patched strip when shared-cell growth triggers on a hydrated saved clip lacking sourceFrames, and Undo restores prior state', async () => {
+    const client = inProcessPipelineClient();
+
+    // 40px-tall anchor so scale = 1 on 40px figures.
+    const anchorImg = createImage(64, 64);
+    fillBlock(anchorImg, 12, 12, 40, 40, [40, 140, 220, 255]);
+    const anchorHash = await rgbaHash(anchorImg);
+    const anchorStats = await inspectAnchor(anchorImg);
+    useSprite.getState().stageCandidate({
+      source: 'upload',
+      label: 'Synthetic anchor',
+      image: anchorImg,
+      hash: anchorHash,
+      stats: anchorStats,
+      createdAt: Date.now(),
+    });
+    useSprite.getState().approveCandidate();
+
+    // 384x128 strip with 3 figures (40x40 each) inside larger 80x96 manual boxes so median height stays 40 (scale=1) when cell 0 grows.
+    const stripImg = createImage(384, 128);
+    fillBlock(stripImg, 28, 48, 40, 40, [30, 170, 80, 255]); // cell 0 initial green figure
+    fillBlock(stripImg, 156, 48, 40, 40, [30, 110, 210, 255]); // cell 1 blue figure
+    fillBlock(stripImg, 284, 48, 40, 40, [210, 140, 30, 255]); // cell 2 amber figure
+    const stripHash = await rgbaHash(stripImg);
+    const strip = await adoptStrip({
+      origin: 'upload',
+      label: 'synthetic-growth.png',
+      image: stripImg,
+      hash: stripHash,
+      requestedCount: 3,
+    });
+    await ensureSlice(strip.assetId);
+
+    const manualBoxes: Box[] = [
+      { x: 8, y: 8, w: 80, h: 96 },
+      { x: 136, y: 8, w: 80, h: 96 },
+      { x: 264, y: 8, w: 80, h: 96 },
+    ];
+    await applyStripManualBoxes(strip.assetId, manualBoxes);
+
+    const clipId = await createClipFromStrip(strip.assetId, { name: 'cycle', fps: 8, loop: true });
+    expect(clipId).not.toBeNull();
+
+    // Round-trip through real persistence + hydration so clip.sourceFrames is genuinely undefined.
+    const encoded = await encodeSpriteProject(
+      useSprite.getState(),
+      useStripFlow.getState().slices,
+      { background: 'checker', zoom: 'fit', showGuides: false, frameIndex: 0 },
+      null,
+    );
+    await saveProject(encoded.project, { assets: encoded.assets, prune: true, makeActive: true });
+    const loaded = await loadProject(encoded.project.id);
+    expect(loaded).not.toBeNull();
+    const hydrated = await decodeLoadedProject(loaded!, { client });
+    useSprite.getState().hydrateProject(hydrated.state);
+    useStripFlow.setState({ slices: hydrated.slices });
+    useRepairFlow.getState().reset();
+    useRepairHistory.getState().reset();
+
+    const hydratedClip = useSprite.getState().clips.find((c) => c.id === clipId)!;
+    expect(hydratedClip.sourceFrames).toBeUndefined();
+
+    const beforeCell = { ...useSprite.getState().alignment.cell! };
+    expect(beforeCell).toEqual({ w: 48, h: 48 });
+    const beforeStrip = cloneImage(useSprite.getState().strips.find((s) => s.assetId === strip.assetId)!.image);
+    const beforeStripHash = useSprite.getState().strips.find((s) => s.assetId === strip.assetId)!.hash;
+    const beforeFrameHashes = [...hydratedClip.frameHashes];
+
+    // Deterministic local patch filling 72x88 inside cell 0 (80x96) with bright magenta -> overflows 48x48 shared cell.
+    const MAGENTA: readonly [number, number, number, number] = [230, 35, 195, 255];
+    const GREEN: readonly [number, number, number, number] = [30, 170, 80, 255];
+    const patch = createImage(80, 96);
+    fillBlock(patch, 4, 4, 72, 88, MAGENTA);
+
+    await selectRepairStrip(strip.assetId);
+    await selectRepairCell(strip.assetId, 0);
+    const entry = await applyLocalCellPatch(strip.assetId, 0, patch, 'Expand hydrated cell #1');
+    expect(entry).not.toBeNull();
+
+    const afterCell = useSprite.getState().alignment.cell!;
+    const afterClip = useSprite.getState().clips.find((c) => c.id === clipId)!;
+
+    // Shared cell must have grown to hold the 72x88 patched figure, and aligned frame 0 must show magenta, not stale green.
+    expect(afterCell.w).toBeGreaterThanOrEqual(72);
+    expect(afterCell.h).toBeGreaterThanOrEqual(88);
+    expect(afterClip.frames[0]!.width).toBe(afterCell.w);
+    expect(afterClip.frames[0]!.height).toBe(afterCell.h);
+    expect(afterClip.frames[1]!.width).toBe(afterCell.w);
+    expect(afterClip.frames[1]!.height).toBe(afterCell.h);
+    expect(spriteSnapshot().align.consistentCell).toBe(true);
+    expect(countColor(afterClip.frames[0]!, MAGENTA)).toBe(72 * 88);
+    expect(countColor(afterClip.frames[0]!, GREEN)).toBe(0);
+    expect(afterClip.frameHashes[0]).not.toBe(beforeFrameHashes[0]);
+
+    const patchedFrameHashes = [...afterClip.frameHashes];
+    const patchedCell = { ...afterCell };
+
+    // Local Undo must restore exact prior cell size, prior strip bytes, and prior clip frame hashes.
+    expect(undoRepair()).toBe(true);
+    const undoneStrip = useSprite.getState().strips.find((s) => s.assetId === strip.assetId)!;
+    const undoneClip = useSprite.getState().clips.find((c) => c.id === clipId)!;
+    expect(useSprite.getState().alignment.cell).toEqual(beforeCell);
+    expect(undoneStrip.hash).toBe(beforeStripHash);
+    expect(
+      Buffer.compare(
+        Buffer.from(undoneStrip.image.data.buffer, undoneStrip.image.data.byteOffset, undoneStrip.image.data.byteLength),
+        Buffer.from(beforeStrip.data.buffer, beforeStrip.data.byteOffset, beforeStrip.data.byteLength),
+      ),
+    ).toBe(0);
+    expect(undoneClip.frameHashes).toEqual(beforeFrameHashes);
+    expect(countColor(undoneClip.frames[0]!, GREEN)).toBe(40 * 40);
+    expect(countColor(undoneClip.frames[0]!, MAGENTA)).toBe(0);
+
+    // Redo re-applies the grown cell and exact patched frame hashes.
+    expect(redoRepair()).toBe(true);
+    expect(useSprite.getState().alignment.cell).toEqual(patchedCell);
+    expect(useSprite.getState().clips.find((c) => c.id === clipId)!.frameHashes).toEqual(patchedFrameHashes);
+  }, 30_000);
+
+  it('uses the patched strip when shared-cell growth triggers on an adopted sample project clip lacking sourceFrames', async () => {
+    const manifest = JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, 'manifest.json'), 'utf8')) as SampleManifest;
+    vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      const rel = url.replace(/^demo\//, '');
+      const bytes = fs.readFileSync(path.join(FIXTURE_DIR, rel));
+      return Promise.resolve(new Response(new Uint8Array(bytes), { status: 200 }));
+    });
+
+    const client = inProcessPipelineClient();
+    const sample = await buildSampleSpriteProject({ manifest, client });
+    const anchorStats = await inspectAnchor(sample.anchor.image);
+    useSprite.getState().adoptSampleProject(sample, anchorStats);
+
+    // Confirm adopted sample clips genuinely lack sourceFrames.
+    expect(useSprite.getState().clips.every((clip) => clip.sourceFrames === undefined)).toBe(true);
+
+    // Switch horizontal mode to alpha-centroid without populating sourceFrames so an asymmetric local patch forces cell growth.
+    useSprite.getState().setAlignmentSettings({ horizontal: 'alpha-centroid' });
+
+    const idleClipBefore = useSprite.getState().clips.find((c) => c.name === 'idle')!;
+    const stripId = idleClipBefore.stripAssetId!;
+    await ensureSlice(stripId);
+    await selectRepairStrip(stripId);
+    await selectRepairCell(stripId, 1);
+
+    const beforeCell = { ...useSprite.getState().alignment.cell! };
+    const beforeStrip = cloneImage(useSprite.getState().strips.find((s) => s.assetId === stripId)!.image);
+    const beforeStripHash = useSprite.getState().strips.find((s) => s.assetId === stripId)!.hash;
+    const beforeHashesByClip = new Map(useSprite.getState().clips.map((c) => [c.id, [...c.frameHashes]]));
+
+    // Build an asymmetric patch inside cell 1's exact auto-box: heavy left block + far-right marker pushes
+    // alpha-centroid far left so right edge exceeds beforeCell.w -> !aligned.fits -> full realign.
+    const box = sliceView(stripId)!.result!.boxes[1]!;
+    const CYAN_MARKER: readonly [number, number, number, number] = [20, 245, 235, 255];
+    const asymmetricPatch = createImage(box.w, box.h);
+    fillBlock(asymmetricPatch, 0, 0, Math.max(16, Math.floor(box.w * 0.25)), box.h, CYAN_MARKER);
+    fillBlock(asymmetricPatch, box.w - 8, Math.floor(box.h / 2) - 4, 8, 8, CYAN_MARKER);
+
+    const entry = await applyLocalCellPatch(stripId, 1, asymmetricPatch, 'Asymmetric patch forcing shared-cell growth');
+    expect(entry).not.toBeNull();
+
+    const afterCell = useSprite.getState().alignment.cell!;
+    const idleClipAfter = useSprite.getState().clips.find((c) => c.name === 'idle')!;
+    expect(afterCell.w).toBeGreaterThan(beforeCell.w);
+    expect(spriteSnapshot().align.consistentCell).toBe(true);
+    expect(useSprite.getState().clips.every((c) => c.frames.every((f) => f.width === afterCell.w && f.height === afterCell.h))).toBe(true);
+    expect(countColor(idleClipAfter.frames[1]!, CYAN_MARKER)).toBeGreaterThan(500);
+    expect(idleClipAfter.frameHashes[1]).not.toBe(beforeHashesByClip.get(idleClipBefore.id)![1]);
+
+    // Undo restores exact prior cell, strip bytes, and every clip's pre-edit frame hashes.
+    expect(undoRepair()).toBe(true);
+    expect(useSprite.getState().alignment.cell).toEqual(beforeCell);
+    const undoneStrip = useSprite.getState().strips.find((s) => s.assetId === stripId)!;
+    expect(undoneStrip.hash).toBe(beforeStripHash);
+    expect(
+      Buffer.compare(
+        Buffer.from(undoneStrip.image.data.buffer, undoneStrip.image.data.byteOffset, undoneStrip.image.data.byteLength),
+        Buffer.from(beforeStrip.data.buffer, beforeStrip.data.byteOffset, beforeStrip.data.byteLength),
+      ),
+    ).toBe(0);
+    for (const clip of useSprite.getState().clips) {
+      expect(clip.frameHashes).toEqual(beforeHashesByClip.get(clip.id));
+    }
+  }, 40_000);
 });

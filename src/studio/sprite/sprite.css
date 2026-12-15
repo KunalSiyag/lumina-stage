@@ -274,13 +274,15 @@ button.st-step-body {
 }
 .st-strip-frame {
   position: relative;
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   max-width: 100%;
   line-height: 0;
 }
 .st-strip-canvas {
   display: block;
-  width: 100%;
+  width: auto;
   max-width: 100%;
   max-height: 46vh;
   height: auto;
@@ -467,13 +469,15 @@ button.st-step-body {
 }
 .st-editor-frame {
   position: relative;
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   max-width: 100%;
   line-height: 0;
 }
 .st-editor-canvas {
   display: block;
-  width: 100%;
+  width: auto;
   max-width: 100%;
   max-height: 46vh;
   height: auto;

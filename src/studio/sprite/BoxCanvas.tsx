@@ -1,7 +1,7 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { Box, RgbaImage } from '../../shared/image/rgba';
 import { RgbaCanvas } from '../components/RgbaCanvas';
-import { boxFromDrag, moveBox, RESIZE_HANDLES, resizeBox, type ResizeHandle } from './boxOps';
+import { boxFromDrag, clientToImagePoint, moveBox, RESIZE_HANDLES, resizeBox, type ResizeHandle } from './boxOps';
 import type { EditorTool } from './editorFlow';
 
 interface BoxCanvasProps {
@@ -63,12 +63,7 @@ export function BoxCanvas({
   function toImagePoint(clientX: number, clientY: number): { x: number; y: number } {
     const svg = svgRef.current;
     if (!svg) return { x: 0, y: 0 };
-    const rect = svg.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return { x: 0, y: 0 };
-    return {
-      x: ((clientX - rect.left) / rect.width) * image.width,
-      y: ((clientY - rect.top) / rect.height) * image.height,
-    };
+    return clientToImagePoint(clientX, clientY, svg.getBoundingClientRect(), image.width, image.height);
   }
 
   function capturePointer(el: SVGSVGElement | null, pointerId: number) {
@@ -194,7 +189,7 @@ export function BoxCanvas({
           ref={svgRef}
           className={`st-editor-overlay${tool === 'draw' ? ' draw-mode' : ''}`}
           viewBox={`0 0 ${image.width} ${image.height}`}
-          preserveAspectRatio="none"
+          preserveAspectRatio="xMidYMid meet"
           role="application"
           tabIndex={0}
           aria-label="Manual box overlay. Drag boxes to move, drag handles to resize, or drag empty space to draw a new box."

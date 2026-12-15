@@ -92,7 +92,7 @@ function ActiveStrip({ strip }: { strip: StripSource }) {
             <svg
               className="st-strip-boxes"
               viewBox={`0 0 ${strip.image.width} ${strip.image.height}`}
-              preserveAspectRatio="none"
+              preserveAspectRatio="xMidYMid meet"
               aria-hidden="true"
               data-testid="strip-boxes"
             >

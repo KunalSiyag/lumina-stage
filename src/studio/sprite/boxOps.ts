@@ -174,3 +174,48 @@ export function validateClipName(name: string, existingNames: readonly string[],
   }
   return null;
 }
+
+export interface DisplayRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Computes the rendered image rectangle inside `container` under `object-fit: contain` /
+ * SVG `preserveAspectRatio="xMidYMid meet"`.
+ */
+export function containedImageRect(container: DisplayRect, imageWidth: number, imageHeight: number): DisplayRect {
+  if (container.width <= 0 || container.height <= 0 || imageWidth <= 0 || imageHeight <= 0) {
+    return { left: container.left, top: container.top, width: 0, height: 0 };
+  }
+  const scale = Math.min(container.width / imageWidth, container.height / imageHeight);
+  const width = imageWidth * scale;
+  const height = imageHeight * scale;
+  return {
+    left: container.left + (container.width - width) / 2,
+    top: container.top + (container.height - height) / 2,
+    width,
+    height,
+  };
+}
+
+/**
+ * Maps viewport pointer coordinates to native image pixels inside a letterboxed `object-fit: contain`
+ * / `xMidYMid meet` overlay.
+ */
+export function clientToImagePoint(
+  clientX: number,
+  clientY: number,
+  container: DisplayRect,
+  imageWidth: number,
+  imageHeight: number,
+): { x: number; y: number } {
+  const fitted = containedImageRect(container, imageWidth, imageHeight);
+  if (fitted.width <= 0 || fitted.height <= 0) return { x: 0, y: 0 };
+  return {
+    x: ((clientX - fitted.left) / fitted.width) * imageWidth,
+    y: ((clientY - fitted.top) / fitted.height) * imageHeight,
+  };
+}

@@ -132,6 +132,7 @@ async function updateLinkedClips(
   stripAssetId: string,
   editedBox: Box,
   nextCellFrame: RgbaImage,
+  nextStripImage: RgbaImage,
 ): Promise<{ clips: EditorClip[]; alignment: AlignmentSettings }> {
   const sprite = useSprite.getState();
   const alignment = structuredClone(sprite.alignment);
@@ -194,10 +195,16 @@ async function updateLinkedClips(
     const sourceLists = await Promise.all(
       clips.map(async (clip) => {
         if (clip.sourceFrames && clip.sourceFrames.length > 0) return clip.sourceFrames;
-        const clipStrip = clip.stripAssetId ? sprite.strips.find((s) => s.assetId === clip.stripAssetId) : undefined;
-        if (clipStrip) {
+        // Read the freshly patched strip when realigning the edited strip; store state is not committed until after this call.
+        const clipStripImage =
+          clip.stripAssetId === stripAssetId
+            ? nextStripImage
+            : clip.stripAssetId
+              ? sprite.strips.find((s) => s.assetId === clip.stripAssetId)?.image
+              : undefined;
+        if (clipStripImage) {
           const boxes = resolveBoxes(clip.boxes, clip.manualBoxes);
-          if (boxes.length > 0) return client.call('extractFrames', { image: clipStrip.image, boxes: cloneBoxes(boxes) });
+          if (boxes.length > 0) return client.call('extractFrames', { image: clipStripImage, boxes: cloneBoxes(boxes) });
         }
         return clip.frames.map(cloneImage);
       }),
@@ -279,6 +286,7 @@ async function commitCellMutation(params: {
     stripAssetId,
     box,
     workerOutput.cellFrame,
+    workerOutput.strip,
   );
 
   const after: RepairSnapshot = {

@@ -3,6 +3,8 @@ import {
   boxFromDrag,
   boxesEqual,
   clampBox,
+  clientToImagePoint,
+  containedImageRect,
   createDefaultBox,
   deleteBoxAt,
   moveBox,
@@ -100,5 +102,31 @@ describe('boxOps pure box editing helpers', () => {
     expect(validateClipName('..', [])).toMatch(/cannot use/i);
     expect(validateClipName('idle', ['idle'])).toMatch(/already exists/i);
     expect(validateClipName('idle', ['idle'], 'idle')).toBeNull();
+  });
+
+  it('maps pointer coordinates accurately through letterboxed object-fit: contain rectangles', () => {
+    // Aspect-matched: no letterboxing
+    const exact = { left: 10, top: 20, width: 512, height: 128 };
+    expect(containedImageRect(exact, 1024, 256)).toEqual(exact);
+    expect(clientToImagePoint(138, 84, exact, 1024, 256)).toEqual({ x: 256, y: 128 });
+
+    // Horizontal letterboxing (square 512x512 inside 800x256 46vh-limited box -> fitted x in [272, 528])
+    const horiz = { left: 0, top: 0, width: 800, height: 256 };
+    expect(containedImageRect(horiz, 512, 512)).toEqual({ left: 272, top: 0, width: 256, height: 256 });
+    expect(clientToImagePoint(272, 0, horiz, 512, 512)).toEqual({ x: 0, y: 0 });
+    expect(clientToImagePoint(528, 256, horiz, 512, 512)).toEqual({ x: 512, y: 512 });
+    expect(clientToImagePoint(400, 128, horiz, 512, 512)).toEqual({ x: 256, y: 256 });
+
+    // Horizontal letterboxing (tall 256x512 inside 800x256 -> fitted x in [336, 464], width 128)
+    expect(containedImageRect(horiz, 256, 512)).toEqual({ left: 336, top: 0, width: 128, height: 256 });
+    expect(clientToImagePoint(336 + 32, 64, horiz, 256, 512)).toEqual({ x: 64, y: 128 });
+
+    // Vertical letterboxing (wide 1024x256 inside 400x400 -> fitted y in [150, 250])
+    const vert = { left: 0, top: 0, width: 400, height: 400 };
+    expect(containedImageRect(vert, 1024, 256)).toEqual({ left: 0, top: 150, width: 400, height: 100 });
+    expect(clientToImagePoint(200, 200, vert, 1024, 256)).toEqual({ x: 512, y: 128 });
+
+    // Degenerate container
+    expect(clientToImagePoint(50, 50, { left: 0, top: 0, width: 0, height: 100 }, 512, 512)).toEqual({ x: 0, y: 0 });
   });
 });

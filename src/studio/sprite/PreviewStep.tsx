@@ -184,7 +184,7 @@ export function PreviewStep() {
     (clip: EditorClip) => {
       selectActiveClip(clip.id);
       usePreviewFlow.getState().syncClip(clip.id, clip.frames.length);
-      paintNow(clip, 0);
+      paintNow(clip, usePreviewFlow.getState().frameIndex);
     },
     [selectActiveClip, paintNow],
   );

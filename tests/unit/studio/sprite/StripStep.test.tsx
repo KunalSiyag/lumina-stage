@@ -547,3 +547,25 @@ describe('starting over', () => {
     expect(sprite().ledger.attempts).toEqual([]);
   }, 60_000);
 });
+
+describe('letterboxed square and tall strip overlays', () => {
+  it('uses xMidYMid meet on strip-boxes for square and tall uploads so guides match object-fit: contain pixels', async () => {
+    stubFetch();
+    render(<App />);
+    await screen.findByTestId('page-sprites');
+    await approveAndOpen();
+
+    // Build a 256x512 tall strip with 2 vertical figures
+    const tall = blank(256, 512);
+    fillRect(tall, 32, 32, 192, 180, [220, 60, 60, 255]);
+    fillRect(tall, 32, 280, 192, 180, [60, 180, 90, 255]);
+    const tallFile = new File([new Uint8Array(pngBytes(tall))], 'tall-256x512.png', { type: 'image/png' });
+
+    await userEvent.upload(screen.getByTestId('strip-upload'), tallFile);
+    await sliced();
+
+    const svg = screen.getByTestId('strip-boxes');
+    expect(svg).toHaveAttribute('viewBox', '0 0 256 512');
+    expect(svg).toHaveAttribute('preserveAspectRatio', 'xMidYMid meet');
+  }, 40_000);
+});

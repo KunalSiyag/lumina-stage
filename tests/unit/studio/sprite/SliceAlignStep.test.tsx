@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../../../src/studio/App';
 import { registerShellAutomation } from '../../../../src/studio/shell';
 import { useSprite } from '../../../../src/studio/sprite/spriteStore';
+import { blank, fillRect, pngBytes } from '../../../fixtures/synthetic';
 import { resetStudio } from '../helpers';
 import { stubCanvas, stubFetch } from './wizardHelpers';
 
@@ -323,4 +324,81 @@ describe('alignment worker, settings, and multi-clip / single-frame shared cell 
     expect(sprite().align.cell).toBeNull();
     expect(sprite().slices.editor.draftBoxes).toEqual([]);
   }, 60_000);
+});
+
+describe('letterboxed BoxCanvas coordinates and Apply crops on square/tall strips', () => {
+  it('maps draw, move and resize pointers through the contained 46vh image rect and crops the shown pixels after Apply', async () => {
+    stubFetch();
+    render(<App />);
+    await screen.findByTestId('page-sprites');
+    await approveUploadedAnchor();
+    await openStep('strips');
+
+    // 512x512 square strip with two distinct colored blocks:
+    // top-left red block [20..220, 20..220], bottom-right blue block [290..490, 290..490]
+    const square = blank(512, 512);
+    fillRect(square, 20, 20, 200, 200, [235, 40, 40, 255]);
+    fillRect(square, 290, 290, 200, 200, [40, 90, 235, 255]);
+    const squareFile = new File([new Uint8Array(pngBytes(square))], 'square-512x512.png', { type: 'image/png' });
+
+    await userEvent.upload(screen.getByTestId('strip-upload'), squareFile);
+    await waitForStripReady();
+    await userEvent.click(screen.getByTestId('strip-to-slice'));
+    await screen.findByTestId('step-slice');
+
+    const svg = screen.getByTestId('editor-overlay');
+    expect(svg).toHaveAttribute('viewBox', '0 0 512 512');
+    expect(svg).toHaveAttribute('preserveAspectRatio', 'xMidYMid meet');
+
+    // Simulate a horizontally letterboxed 800x256 overlay (height-limited by 46vh).
+    // With object-fit: contain / xMidYMid meet, the 512x512 pixels occupy x in [272, 528], y in [0, 256] (scale = 0.5).
+    stubSvgRect(svg, 800, 256);
+
+    // Clear existing auto boxes so we test a fresh pointer draw + move + resize over the contained pixels.
+    while (sprite().slices.editor.draftBoxes.length > 0) {
+      await userEvent.click(screen.getByTestId('editor-box-0-delete'));
+    }
+    expect(sprite().slices.editor.draftBoxes).toHaveLength(0);
+
+    // Draw over image pixels [20, 20] -> [220, 220] (the red block):
+    // In contained screen coordinates: x = 272 + 20*0.5 = 282 .. 272 + 220*0.5 = 382; y = 20*0.5 = 10 .. 220*0.5 = 110.
+    await userEvent.click(screen.getByTestId('editor-tool-draw'));
+    fireEvent.pointerDown(svg, { button: 0, pointerId: 10, clientX: 282, clientY: 10 });
+    fireEvent.pointerMove(svg, { button: 0, pointerId: 10, clientX: 382, clientY: 110 });
+    fireEvent.pointerUp(svg, { button: 0, pointerId: 10, clientX: 382, clientY: 110 });
+    expect(sprite().slices.editor.draftBoxes).toEqual([{ x: 20, y: 20, w: 200, h: 200 }]);
+
+    // Move right by +10 screen px (= +20 image px at 0.5 contained scale, NOT +6.4 px at 800/512 stretched scale).
+    await userEvent.click(screen.getByTestId('editor-tool-select'));
+    const box0 = screen.getByTestId('editor-box-0');
+    fireEvent.pointerDown(box0, { button: 0, pointerId: 11, clientX: 332, clientY: 60 });
+    fireEvent.pointerMove(svg, { button: 0, pointerId: 11, clientX: 342, clientY: 60 });
+    fireEvent.pointerUp(svg, { button: 0, pointerId: 11, clientX: 342, clientY: 60 });
+    expect(sprite().slices.editor.draftBoxes[0]).toEqual({ x: 40, y: 20, w: 200, h: 200 });
+
+    // Resize west handle left by -10 screen px (= -20 image px -> x=20, w=220) and east handle left by -10 screen px (= -20 image px -> w=200).
+    const west = screen.getByTestId('editor-handle-w');
+    fireEvent.pointerDown(west, { button: 0, pointerId: 12, clientX: 292, clientY: 60 });
+    fireEvent.pointerMove(svg, { button: 0, pointerId: 12, clientX: 282, clientY: 60 });
+    fireEvent.pointerUp(svg, { button: 0, pointerId: 12, clientX: 282, clientY: 60 });
+    expect(sprite().slices.editor.draftBoxes[0]).toEqual({ x: 20, y: 20, w: 220, h: 200 });
+
+    const east = screen.getByTestId('editor-handle-e');
+    fireEvent.pointerDown(east, { button: 0, pointerId: 13, clientX: 392, clientY: 60 });
+    fireEvent.pointerMove(svg, { button: 0, pointerId: 13, clientX: 382, clientY: 60 });
+    fireEvent.pointerUp(svg, { button: 0, pointerId: 13, clientX: 382, clientY: 60 });
+    expect(sprite().slices.editor.draftBoxes[0]).toEqual({ x: 20, y: 20, w: 200, h: 200 });
+
+    // Apply and verify the extracted crop matches the exact 200x200 red block.
+    await userEvent.click(screen.getByTestId('editor-apply'));
+    await waitFor(() => expect(sprite().slices.editor.dirty).toBe(false), { timeout: 25_000 });
+    expect(sprite().slices.active!.boxes).toEqual([{ x: 20, y: 20, w: 200, h: 200 }]);
+    const activeStripId = sprite().strip.activeId!;
+    const { useStripFlow } = await import('../../../../src/studio/sprite/stripFlow');
+    const cropped = useStripFlow.getState().slices[activeStripId]!.frames[0]!;
+    expect({ width: cropped.width, height: cropped.height }).toEqual({ width: 200, height: 200 });
+    // Center pixel of the cropped frame must be the red block [235, 40, 40, 255].
+    const centerIdx = (100 * cropped.width + 100) * 4;
+    expect(Array.from(cropped.data.slice(centerIdx, centerIdx + 4))).toEqual([235, 40, 40, 255]);
+  }, 45_000);
 });

@@ -368,4 +368,69 @@ describe('Preview step', () => {
     expect(preview()).toMatchObject({ clip: null, frameIndex: 0, frameCount: 0, playing: false });
     expect(raf.pending()).toBe(0);
   }, 30_000);
+
+  it('keeps the scrubbed frame painted when reselecting the paused active clip at a nonzero index', async () => {
+    stubFetch();
+    const recorder = installCanvasRecorder();
+    installRafQueue();
+
+    await openSampleInPreview();
+    const idleClip = studio().sprite.clips.find((c) => c.name === 'idle')!;
+    const walkClip = studio().sprite.clips.find((c) => c.name === 'walk')!;
+    const canvas = screen.getByTestId('preview-canvas') as HTMLCanvasElement;
+
+    // Scrub paused idle clip to nonzero index 2
+    driveRangeNative('preview-scrub', '2');
+    expect(preview()).toMatchObject({
+      clip: 'idle',
+      frameIndex: 2,
+      playing: false,
+      frameHash: idleClip.frameHashes[2],
+      displayedFrameHash: idleClip.frameHashes[2],
+    });
+    expect(canvas.dataset.frameIndex).toBe('2');
+    expect(canvas.dataset.frameHash).toBe(idleClip.frameHashes[2]);
+    expect(sha256(recorder.lastPainted(canvas)!)).toBe(idleClip.frameHashes[2]);
+    expect(screen.getByTestId('preview-frame-readout')).toHaveTextContent('Frame 3 / 4 (index 2)');
+
+    // Reselect the already-active idle clip button while paused at index 2
+    await userEvent.click(screen.getByTestId(`preview-clip-${idleClip.id}`));
+
+    expect(preview()).toMatchObject({
+      clip: 'idle',
+      frameIndex: 2,
+      playing: false,
+      frameHash: idleClip.frameHashes[2],
+      displayedFrameHash: idleClip.frameHashes[2],
+    });
+    expect(canvas.dataset.frameIndex).toBe('2');
+    expect(canvas.dataset.frameHash).toBe(idleClip.frameHashes[2]);
+    expect(sha256(recorder.lastPainted(canvas)!)).toBe(idleClip.frameHashes[2]);
+    expect(screen.getByTestId('preview-frame-readout')).toHaveTextContent('Frame 3 / 4 (index 2)');
+
+    // Switching to a different clip still resets to frame 0 and paints walk frame 0
+    await userEvent.click(screen.getByTestId(`preview-clip-${walkClip.id}`));
+    expect(preview()).toMatchObject({
+      clip: 'walk',
+      frameIndex: 0,
+      playing: false,
+      frameHash: walkClip.frameHashes[0],
+      displayedFrameHash: walkClip.frameHashes[0],
+    });
+    expect(canvas.dataset.frameIndex).toBe('0');
+    expect(sha256(recorder.lastPainted(canvas)!)).toBe(walkClip.frameHashes[0]);
+
+    // Scrub walk to index 3 and reselect walk -> stays on frame 3
+    driveRangeNative('preview-scrub', '3');
+    await userEvent.click(screen.getByTestId(`preview-clip-${walkClip.id}`));
+    expect(preview()).toMatchObject({
+      clip: 'walk',
+      frameIndex: 3,
+      playing: false,
+      frameHash: walkClip.frameHashes[3],
+      displayedFrameHash: walkClip.frameHashes[3],
+    });
+    expect(canvas.dataset.frameIndex).toBe('3');
+    expect(sha256(recorder.lastPainted(canvas)!)).toBe(walkClip.frameHashes[3]);
+  }, 30_000);
 });
