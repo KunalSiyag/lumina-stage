@@ -1,4 +1,5 @@
 import { GeminiError, generate, getGeminiState } from '../../shared/gemini';
+import { pngHeaderSize } from '../../shared/image/decode';
 import { newProjectId } from '../../shared/store';
 import { useLibrary } from '../library/libraryStore';
 import { asGeminiError, failureFrom, localFailure, messageOf, type GenerationFailure } from '../sprite/failure';
@@ -74,23 +75,36 @@ export async function generateTurnaround(): Promise<void> {
     if (!first) throw new GeminiError('no_image', 'Google answered without an image.', { code: 'no_image' });
 
     const png = bytesFromBase64(first.data);
+    const returned = (width: number, height: number, figures: number): ReturnedImage => ({
+      width,
+      height,
+      figures,
+      mimeType: first.mimeType,
+      bytes: png as Uint8Array<ArrayBuffer>,
+    });
     let decoded;
     try {
       const copy = png.slice();
       decoded = await client.call('decode', { bytes: copy }, [copy.buffer]);
     } catch (cause) {
-      throw new GeminiError('no_image', `Google returned an image this browser could not read: ${messageOf(cause)}`, { code: 'no_image', cause });
+      // The bytes were paid for the moment Google answered 200, so they must stay downloadable
+      // even when this browser cannot decode them; the header size is the dimension they declare.
+      const header = pngHeaderSize(png);
+      fail(
+        failureFrom(
+          new GeminiError(
+            'no_image',
+            `Google returned an image this browser could not read: ${messageOf(cause)} Nothing was saved; you can download what came back.`,
+            { code: 'no_image', cause },
+          ),
+        ),
+        returned(header?.width ?? 0, header?.height ?? 0, 0),
+      );
+      return;
     }
     const { image } = decoded;
-    const returned = (figures: number): ReturnedImage => ({
-      width: image.width,
-      height: image.height,
-      figures,
-      mimeType: first.mimeType,
-      bytes: png as Uint8Array<ArrayBuffer>,
-    });
     if (image.width * image.height > MAX_ANCHOR_PIXELS) {
-      fail(localFailure(`Google returned a ${image.width} x ${image.height} image, larger than this browser cuts (4096 x 4096). Nothing was saved.`), returned(0));
+      fail(localFailure(`Google returned a ${image.width} x ${image.height} image, larger than this browser cuts (4096 x 4096). Nothing was saved.`), returned(image.width, image.height, 0));
       return;
     }
 
@@ -99,10 +113,10 @@ export async function generateTurnaround(): Promise<void> {
       sheet = await viewsFromSheet(client, image, TURNAROUND_DIRECTIONS);
     } catch (error) {
       if (error instanceof TurnaroundSheetError) {
-        fail(unusableSheet(error), returned(error.found));
+        fail(unusableSheet(error), returned(image.width, image.height, error.found));
         return;
       }
-      fail(localFailure(`Google returned an image, but this browser could not cut it into views: ${messageOf(error)} Nothing was saved.`), returned(0));
+      fail(localFailure(`Google returned an image, but this browser could not cut it into views: ${messageOf(error)} Nothing was saved.`), returned(image.width, image.height, 0));
       return;
     }
 
@@ -125,7 +139,7 @@ export async function generateTurnaround(): Promise<void> {
         client,
       );
     } catch (error) {
-      fail(localFailure(`Google returned eight usable views, but this browser could not save them: ${messageOf(error)} Nothing was added to your projects.`), returned(8));
+      fail(localFailure(`Google returned eight usable views, but this browser could not save them: ${messageOf(error)} Nothing was added to your projects.`), returned(image.width, image.height, 8));
       return;
     }
 

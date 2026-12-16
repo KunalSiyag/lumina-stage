@@ -4,14 +4,17 @@ import userEvent from '@testing-library/user-event';
 import { PNG } from 'pngjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GEMINI_MODEL, saveByokKey, setLedgerHook } from '../../../../src/shared/gemini';
+import { createImage } from '../../../../src/shared/image/rgba';
 import { inspectBinaryMask } from '../../../../src/shared/pipeline/repair';
 import { deleteStudioDatabase, installLedgerStore, listLedger } from '../../../../src/shared/store';
 import { App } from '../../../../src/studio/App';
 import { registerShellAutomation } from '../../../../src/studio/shell';
 import { useSprite } from '../../../../src/studio/sprite/spriteStore';
 import { inProcessPipelineClient } from '../../../fixtures/pipeline-worker';
+import { pngBytes } from '../../../fixtures/synthetic';
 import { resetStudio } from '../helpers';
-import { GOOGLE, SENTINEL, stubCanvas, stubFetch } from './wizardHelpers';
+import { jsonResponse } from '../../shared/gemini/helpers';
+import { GOOGLE, interaction, SENTINEL, stubCanvas, stubFetch } from './wizardHelpers';
 
 vi.mock('../../../../src/shared/pipeline/workers', async () => {
   const actual = await vi.importActual<typeof import('../../../../src/shared/pipeline/workers')>(
@@ -57,6 +60,7 @@ type Studio = {
         attempts: number;
         failure: { kind: string; status: number | null; code: string | null; noPaidAccess: boolean } | null;
       };
+      returned: { width: number; height: number; mimeType: string; byteLength: number } | null;
     };
     history: { undoDepth: number; redoDepth: number; canUndo: boolean; canRedo: boolean };
     ledger: {
@@ -226,6 +230,46 @@ describe('RepairStep & CostLedgerPanel (VAL-SPRITE-009, VAL-SPRITE-010, VAL-SPRI
     expect(screen.getByTestId('cost-ledger')).toHaveAttribute('data-count', '0');
     expect(studio().sprite.history.undoDepth).toBe(0);
   });
+
+  it('keeps the paid bytes downloadable when a returned repair cannot be decoded, and commits nothing', async () => {
+    saveByokKey(SENTINEL);
+    // Signature + IHDR survive, the rest of the stream does not: a paid answer this browser cannot read.
+    const undecodable = pngBytes(createImage(100, 100)).slice(0, 33);
+    const { googleCalls } = stubFetch(async () =>
+      jsonResponse(200, interaction(Buffer.from(undecodable).toString('base64'))),
+    );
+    const user = await openRepairWithSampleStrip();
+
+    const beforeStrip = studio().sprite.strip.sources[0]!;
+    const beforeBoxes = studio().sprite.slices.active!.boxes;
+    const beforeFrameHashes = [...studio().sprite.slices.active!.frameHashes];
+
+    await user.click(screen.getByTestId('repair-generate'));
+    const banner = await screen.findByTestId('repair-error', {}, { timeout: 10_000 });
+
+    // The failure stays honest: one request was sent, Google answered, this browser cannot read the bytes.
+    expect(googleCalls).toHaveLength(1);
+    expect(banner).toHaveAttribute('data-kind', 'no_image');
+    expect(screen.getByTestId('repair-error-message')).toHaveTextContent(/Google returned an image this browser could not read/);
+    expect(screen.getByTestId('repair-error-message')).toHaveTextContent(/Nothing was committed; you can download what came back/);
+    expect(studio().sprite.repair.generation.status).toBe('failed');
+
+    // What was paid for stays downloadable, with the size the PNG header declares.
+    expect(screen.getByTestId('repair-generate-returned')).toHaveTextContent('Download what Google returned (100×100)');
+    expect(studio().sprite.repair.returned).toMatchObject({ width: 100, height: 100, mimeType: 'image/png', byteLength: 33 });
+
+    // Atomic failure: the strip, its boxes, its frames and the undo history are untouched.
+    expect(studio().sprite.strip.sources[0]!.hash).toBe(beforeStrip.hash);
+    expect(studio().sprite.slices.active!.boxes).toEqual(beforeBoxes);
+    expect(studio().sprite.slices.active!.frameHashes).toEqual(beforeFrameHashes);
+    expect(studio().sprite.history.undoDepth).toBe(0);
+    expect(studio().sprite.history.redoDepth).toBe(0);
+
+    // The ledger keeps exactly the entry the answered call wrote; the local decode failure changes nothing.
+    const ledger = await studio().read.ledger(useSprite.getState().projectId);
+    expect(ledger).toHaveLength(1);
+    expect(ledger[0]).toMatchObject({ operation: 'repair', ok: true, httpStatus: 200, chargedCostUsd: 0.0555 });
+  }, 60_000);
 
   it('supports deterministic local cell edits and exact Undo/Redo through the Repair UI without touching Google', async () => {
     const { googleCalls } = stubFetch();

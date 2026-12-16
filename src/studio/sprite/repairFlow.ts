@@ -18,6 +18,14 @@ export interface MaskPreviewState {
   inspection: BinaryMaskInspection;
 }
 
+/** What Google sent back when it could not be committed as a repair; kept so a paid image is never lost. */
+export interface ReturnedRepair {
+  width: number;
+  height: number;
+  mimeType: string;
+  bytes: Uint8Array<ArrayBuffer>;
+}
+
 /** Facts about the last assembled repair request (never pixels, never the key). */
 export interface RepairRequestSummary {
   prompt: string;
@@ -50,6 +58,7 @@ interface RepairFlowState {
   notice: string | null;
   maskPreview: MaskPreviewState | null;
   lastRequest: RepairRequestSummary | null;
+  returned: ReturnedRepair | null;
   generation: GenerationState;
   setSelection: (stripAssetId: string | null, cellIndex: number | null) => void;
   setPrompt: (prompt: string) => void;
@@ -71,6 +80,7 @@ export const useRepairFlow = create<RepairFlowState>((set) => ({
   notice: null,
   maskPreview: null,
   lastRequest: null,
+  returned: null,
   generation: idleGeneration(),
   setSelection: (selectedStripId, selectedCellIndex) =>
     set({ selectedStripId, selectedCellIndex, localError: null, promptNotice: null }),
@@ -80,6 +90,7 @@ export const useRepairFlow = create<RepairFlowState>((set) => ({
   dismissNotice: () => set({ notice: null }),
   dismissFailure: () =>
     set((state) => ({
+      returned: null,
       generation: {
         ...state.generation,
         failure: null,
@@ -96,6 +107,7 @@ export const useRepairFlow = create<RepairFlowState>((set) => ({
       notice: null,
       maskPreview: null,
       lastRequest: null,
+      returned: null,
       generation: idleGeneration(),
     }),
 }));

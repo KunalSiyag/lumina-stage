@@ -180,7 +180,7 @@ describe('project editing state', () => {
     const text = JSON.stringify({ sprite: spriteSnapshot(), project: projectSnapshot() });
     expect(text).toContain('pending');
     expect(text).not.toMatch(/"data"/);
-    expect(text.length).toBeLessThan(6000);
+    expect(text.length).toBeLessThan(6200);
     expect(spriteSnapshot().anchor.candidate).toMatchObject({ width: 4, height: 4, hash: 'pending', stats: STATS });
     expect(spriteSnapshot().ledger.projectId).toBe(useSprite.getState().projectId);
   });

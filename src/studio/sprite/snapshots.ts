@@ -169,6 +169,14 @@ export function spriteSnapshot() {
           }
         : null,
       request: repairFlow.lastRequest,
+      returned: repairFlow.returned
+        ? {
+            width: repairFlow.returned.width,
+            height: repairFlow.returned.height,
+            mimeType: repairFlow.returned.mimeType,
+            byteLength: repairFlow.returned.bytes.byteLength,
+          }
+        : null,
       generation: generationView(repairFlow.generation),
     },
     history: historySnapshot(),

@@ -289,4 +289,44 @@ describe('Turnaround ingestion and saving (unit test of the save path with a loc
     expect(screen.getByTestId('turnaround-generate-returned')).toBeInTheDocument();
     expect(await listProjects()).toEqual([]);
   }, 60_000);
+
+  it('keeps the paid bytes downloadable when the returned sheet cannot be decoded, and saves nothing', async () => {
+    // Signature + IHDR survive, the rest of the stream does not: a paid answer this browser cannot read.
+    const undecodable = pngBytes(createImage(100, 100)).slice(0, 33);
+    const { google } = stubFetch(() => jsonResponse(200, interaction(undecodable)));
+    saveByokKey(SENTINEL);
+    useKeyStore.setState({ present: true });
+    const user = await renderAndChooseSample();
+    const sampleHashes = studio().views.map((view) => view.hash);
+
+    await user.click(screen.getByTestId('turnaround-generate'));
+    const banner = await screen.findByTestId('turnaround-generate-error', {}, { timeout: 20_000 });
+
+    // The failure stays honest: one request was sent, Google answered, this browser cannot read the bytes.
+    expect(google).toHaveLength(1);
+    expect(banner).toHaveAttribute('data-kind', 'no_image');
+    expect(screen.getByTestId('turnaround-generate-error-message')).toHaveTextContent(/Google returned an image this browser could not read/);
+    expect(screen.getByTestId('turnaround-generate-error-message')).toHaveTextContent(/Nothing was saved; you can download what came back/);
+    expect(screen.getByTestId('turnaround-generation')).toHaveAttribute('data-status', 'failed');
+    expect(screen.queryByTestId('turnaround-generate-success')).toBeNull();
+
+    // What was paid for stays downloadable, exactly as with the unusable-sheet and too-large guards.
+    expect(screen.getByTestId('turnaround-generate-returned')).toHaveTextContent('Download what Google returned (100×100)');
+    expect(studio().generation).toMatchObject({
+      status: 'failed',
+      result: null,
+      returned: { width: 100, height: 100, figures: 0, mimeType: 'image/png', byteLength: 33 },
+    });
+
+    // Nothing was saved: the viewer keeps the sample and no project exists.
+    expect(studio().source).toMatchObject({ kind: 'sample' });
+    expect(studio().views.map((view) => view.hash)).toEqual(sampleHashes);
+    expect(studio().library).toMatchObject({ count: 0, items: [] });
+    expect(await listProjects()).toEqual([]);
+
+    // The ledger keeps exactly the entry the answered call wrote; the local decode failure changes nothing.
+    const ledger = await listLedger();
+    expect(ledger).toHaveLength(1);
+    expect(ledger[0]).toMatchObject({ operation: 'turnaround', ok: true, httpStatus: 200, chargedCostUsd: 0.0538 });
+  }, 60_000);
 });

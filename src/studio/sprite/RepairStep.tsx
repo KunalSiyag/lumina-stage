@@ -4,6 +4,7 @@ import { RgbaCanvas } from '../components/RgbaCanvas';
 import { useUi } from '../state/ui';
 import { loadFullSample } from './anchorActions';
 import { useAnchorFlow } from './anchorFlow';
+import { triggerFileDownload } from './exportClient';
 import { GenerationError } from './GenerationError';
 import {
   applyLocalCellOperation,
@@ -52,6 +53,7 @@ export function RepairStep() {
   const promptNotice = useRepairFlow((state) => state.promptNotice);
   const notice = useRepairFlow((state) => state.notice);
   const maskPreview = useRepairFlow((state) => state.maskPreview);
+  const returned = useRepairFlow((state) => state.returned);
   const generation = useRepairFlow((state) => state.generation);
   const setPrompt = useRepairFlow((state) => state.setPrompt);
   const setIncludeAnchor = useRepairFlow((state) => state.setIncludeAnchor);
@@ -667,6 +669,18 @@ export function RepairStep() {
                 onOpenKey={openKeyPanel}
                 onDismiss={dismissFailure}
               />
+            )}
+            {returned && (
+              <div className="st-row">
+                <button
+                  type="button"
+                  className="st-btn"
+                  data-testid="repair-generate-returned"
+                  onClick={() => triggerFileDownload({ name: 'repair-returned.png', mime: returned.mimeType, bytes: returned.bytes })}
+                >
+                  Download what Google returned ({returned.width}×{returned.height})
+                </button>
+              </div>
             )}
           </section>
         </aside>

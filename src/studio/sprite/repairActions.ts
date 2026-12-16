@@ -1,5 +1,6 @@
 import { GeminiError, generate, getGeminiState } from '../../shared/gemini';
 import { rgbaHash } from '../../shared/image/hash';
+import { pngHeaderSize } from '../../shared/image/decode';
 import { cloneImage, type Box, type RgbaImage } from '../../shared/image/rgba';
 import type { AlignSettings } from '../../shared/pipeline/align';
 import type { LocalCellEditOp } from '../../shared/pipeline/repair';
@@ -19,7 +20,7 @@ import {
 } from './failure';
 import { useLedgerStore } from './ledgerStore';
 import { bytesFromBase64, decodeBytes, pipelineClient } from './pipeline';
-import { useRepairFlow } from './repairFlow';
+import { useRepairFlow, type ReturnedRepair } from './repairFlow';
 import {
   cloneEditorClip,
   cloneRepairSnapshot,
@@ -493,6 +494,7 @@ export async function generateRepair(): Promise<void> {
     promptNotice: null,
     localError: null,
     notice: null,
+    returned: null,
     generation: {
       ...state.generation,
       status: 'running',
@@ -541,14 +543,32 @@ export async function generateRepair(): Promise<void> {
     const result = await generate(assembled.request, { projectId });
     const first = result.images[0];
     if (!first) throw new GeminiError('no_image', 'Google answered without an image.', { code: 'no_image' });
+    const png = bytesFromBase64(first.data);
+    const returned = (width: number, height: number): ReturnedRepair => ({
+      width,
+      height,
+      mimeType: first.mimeType,
+      bytes: png,
+    });
     let decoded;
     try {
-      decoded = await decodeBytes(bytesFromBase64(first.data), 'a repaired strip');
+      // A copy goes to the worker, whose transfer detaches the buffer it receives; the paid
+      // bytes must survive here so they can still be offered for download when decoding fails.
+      decoded = await decodeBytes(png.slice(), 'a repaired strip');
     } catch (cause) {
-      throw new GeminiError('no_image', `Google returned an image this browser could not read: ${messageOf(cause)}`, {
-        code: 'no_image',
-        cause,
-      });
+      // The bytes were paid for the moment Google answered 200, so they must stay downloadable
+      // even when this browser cannot decode them; the header size is the dimension they declare.
+      const header = pngHeaderSize(png);
+      const failure = failureFrom(
+        new GeminiError(
+          'no_image',
+          `Google returned an image this browser could not read: ${messageOf(cause)} Nothing was committed; you can download what came back.`,
+          { code: 'no_image', cause },
+        ),
+      );
+      finish({ status: 'failed', failure }, attemptFrom('repair', failure));
+      flow.setState({ returned: returned(header?.width ?? 0, header?.height ?? 0) });
+      return;
     }
 
     const latestTarget = await resolveRepairTarget(target.strip.assetId, cellIndex);
