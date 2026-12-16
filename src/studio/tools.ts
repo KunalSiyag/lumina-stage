@@ -112,7 +112,7 @@ export const TOOLS: readonly ToolDef[] = [
     group: 'experiment',
     sample: 'Clay knight on a plain background',
     consumer: 'photo',
-    ready: false,
+    ready: true,
   },
 ];
 

@@ -1,10 +1,18 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../../src/shared/pipeline/workers', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../../src/shared/pipeline/workers')>();
+  const { inProcessPipelineClient: client } = await import('../../fixtures/pipeline-worker');
+  return { ...original, createPipelineClient: () => client() };
+});
+
 import { App } from '../../../src/studio/App';
 import { registerShellAutomation } from '../../../src/studio/shell';
 import { TOOLS } from '../../../src/studio/tools';
 import { resetStudio, stubManifestFetch } from './helpers';
+import { stubPhotoFetch } from './photo/helpers';
 
 type Studio = Record<string, unknown>;
 const studio = () => (window as unknown as { __studio: Studio }).__studio;
@@ -135,6 +143,25 @@ describe('hub shell', () => {
     expect(screen.getByTestId('nav-parallax')).toHaveAttribute('aria-current', 'page');
     expect(studio().route).toEqual({ path: '/parallax', name: 'parallax', params: {} });
   });
+
+  it('opens the Photo to Sprite tool on its route and cuts the sample out locally', async () => {
+    stubPhotoFetch();
+    render(<App />);
+    await goto('#/photo');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Photo to Sprite');
+    expect(screen.getByTestId('page-photo')).toBeInTheDocument();
+    expect(screen.queryByTestId('tool-placeholder')).not.toBeInTheDocument();
+    expect(screen.getByTestId('link-hub')).toHaveAttribute('href', '#/');
+    expect(studio().route).toEqual({ path: '/photo', name: 'photo', params: {} });
+    expect(screen.getByTestId('nav-photo')).toHaveAttribute('aria-current', 'page');
+
+    // The keyless sample path works through the whole app: the photo is cut out and both cycles build.
+    await waitFor(() => expect(screen.getByTestId('photo-status')).toHaveAttribute('data-status', 'ready'), { timeout: 120_000 });
+    const photo = studio().photo as { source: { kind: string }; cycles: { idle: { frameCount: number }; walk: { frameCount: number } } };
+    expect(photo.source.kind).toBe('sample');
+    expect(photo.cycles.idle.frameCount).toBe(6);
+    expect(photo.cycles.walk.frameCount).toBe(8);
+  }, 150_000);
 
   it('shows a not-found page with a link home instead of a blank view', async () => {
     render(<App />);

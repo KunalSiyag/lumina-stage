@@ -6,6 +6,7 @@ import { HomePage } from './Home';
 import { LibraryPage } from './Library';
 import { NotFoundPage } from './NotFound';
 import { ParallaxPage } from './Parallax';
+import { PhotoPage } from './Photo';
 import { RelightPage } from './Relight';
 import { SamplesPage } from './Samples';
 import { SpriteWizardPage } from './SpriteWizard';
@@ -23,6 +24,7 @@ export function pageFor(route: RouteInfo): ReactElement {
   if (route.name === 'turnaround') return <TurnaroundPage />;
   if (route.name === 'tiles') return <TilesPage />;
   if (route.name === 'parallax') return <ParallaxPage />;
+  if (route.name === 'photo') return <PhotoPage />;
   if (route.name === 'sprites') return <SpriteWizardPage projectId={route.params.projectId} />;
   if (route.name === 'not-found') return <NotFoundPage path={route.path} />;
   const tool = toolBySlug(route.name);
