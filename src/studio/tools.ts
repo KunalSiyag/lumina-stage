@@ -92,7 +92,7 @@ export const TOOLS: readonly ToolDef[] = [
     group: 'experiment',
     sample: 'Meadow layers with a depth map',
     consumer: 'parallax',
-    ready: false,
+    ready: true,
   },
   {
     slug: 'turnaround',

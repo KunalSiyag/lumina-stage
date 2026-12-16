@@ -21,6 +21,28 @@ describe('parseManifest', () => {
     expect(turnaround?.directions).toEqual(['S', 'SE', 'E', 'NE', 'N', 'NW', 'W', 'SW']);
   });
 
+  it('reads the meadow scene and its paired depth scale', () => {
+    const manifest = parseManifest(real);
+    const meadow = manifest.assets.find((asset) => asset.id === 'scene-meadow');
+    expect(meadow?.depth).toBe('scene-meadow-depth');
+    const depth = manifest.assets.find((asset) => asset.id === 'scene-meadow-depth');
+    expect(depth).toMatchObject({ depthMode: 'gray8', zMin: 0, zMax: 1, pairsWith: 'scene-meadow' });
+    expect(depth?.width).toBe(meadow?.width);
+    expect(depth?.height).toBe(meadow?.height);
+  });
+
+  it('rejects depth-scale fields that arrive half-formed', () => {
+    const bad = structuredClone(real) as { assets: Record<string, unknown>[] };
+    const depth = bad.assets.find((asset) => asset['id'] === 'scene-meadow-depth')!;
+    delete depth.zMin;
+    expect(() => parseManifest(bad)).toThrow(/zMin/);
+
+    const mode = structuredClone(real) as { assets: Record<string, unknown>[] };
+    const withMode = mode.assets.find((asset) => asset['id'] === 'scene-meadow-depth')!;
+    withMode.depthMode = 'hsv';
+    expect(() => parseManifest(mode)).toThrow(/depthMode/);
+  });
+
   it('points every asset at a file that exists next to the manifest', () => {
     for (const asset of parseManifest(real).assets) {
       expect(fs.statSync(path.join(demoDir, asset.file)).size).toBeGreaterThan(0);

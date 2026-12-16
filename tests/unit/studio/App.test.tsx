@@ -125,6 +125,17 @@ describe('hub shell', () => {
     expect(screen.getByTestId('tiles-layout-corner')).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('opens the Parallax Diorama on its route instead of a placeholder', async () => {
+    render(<App />);
+    await goto('#/parallax');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Parallax Diorama');
+    expect(screen.getByTestId('page-parallax')).toBeInTheDocument();
+    expect(screen.queryByTestId('tool-placeholder')).not.toBeInTheDocument();
+    expect(screen.getByTestId('link-hub')).toHaveAttribute('href', '#/');
+    expect(screen.getByTestId('nav-parallax')).toHaveAttribute('aria-current', 'page');
+    expect(studio().route).toEqual({ path: '/parallax', name: 'parallax', params: {} });
+  });
+
   it('shows a not-found page with a link home instead of a blank view', async () => {
     render(<App />);
     await goto('#/nowhere');

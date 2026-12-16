@@ -19,6 +19,13 @@ export interface SampleAsset {
   animation?: string;
   directions?: string[];
   pairsWith?: string;
+  /** Id of the depth-map asset that pairs with a scene asset. */
+  depth?: string;
+  /** How the paired depth map encodes z; only on depth assets. */
+  depthMode?: 'rgb24' | 'gray8';
+  /** The depth scale the z values live on; only on depth assets. */
+  zMin?: number;
+  zMax?: number;
 }
 
 export interface SampleProvenance {
@@ -57,6 +64,15 @@ function count(source: Record<string, unknown>, field: string, where: string): n
   return value;
 }
 
+/** Like `count` but any finite value passes: a depth scale can start at z = 0. */
+function finite(source: Record<string, unknown>, field: string, where: string): number {
+  const value = source[field];
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new TypeError(`Sample manifest: ${where}.${field} must be a finite number.`);
+  }
+  return value;
+}
+
 function strings(source: Record<string, unknown>, field: string, where: string): string[] {
   const value = source[field];
   if (value === undefined) return [];
@@ -83,6 +99,19 @@ function parseAsset(raw: unknown, index: number): SampleAsset {
   if (typeof source.animation === 'string') asset.animation = source.animation;
   if (source.directions !== undefined) asset.directions = strings(source, 'directions', where);
   if (typeof source.pairsWith === 'string') asset.pairsWith = source.pairsWith;
+  if (source.depth !== undefined) asset.depth = text(source, 'depth', where);
+  if (source.depthMode !== undefined) {
+    const mode = text(source, 'depthMode', where);
+    if (mode !== 'rgb24' && mode !== 'gray8') {
+      throw new TypeError(`Sample manifest: ${where}.depthMode must be "rgb24" or "gray8", got "${mode}".`);
+    }
+    asset.depthMode = mode;
+  }
+  if (source.zMin !== undefined) asset.zMin = finite(source, 'zMin', where);
+  if (source.zMax !== undefined) asset.zMax = finite(source, 'zMax', where);
+  if ((asset.depthMode === undefined) !== (asset.zMin === undefined) || (asset.depthMode === undefined) !== (asset.zMax === undefined)) {
+    throw new TypeError(`Sample manifest: ${where} needs depthMode, zMin and zMax together.`);
+  }
   return asset;
 }
 

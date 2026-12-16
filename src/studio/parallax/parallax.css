@@ -1,0 +1,293 @@
+/* Parallax Diorama. Tokens come from theme.css; every class is `st-` scoped. */
+
+.st-parallax-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 16px;
+  align-items: start;
+}
+
+.st-parallax-main {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.st-parallax-main .st-panel,
+.st-parallax-side .st-panel {
+  padding: 12px;
+}
+
+.st-parallax-labels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin: 0 2px 10px;
+  color: var(--text-dim);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+
+.st-parallax-labels strong {
+  color: var(--text);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.st-parallax-chip {
+  margin-left: auto;
+  color: var(--cyan);
+}
+
+.st-parallax-chip.splitting {
+  color: var(--amber);
+}
+
+.st-parallax-scenes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.st-parallax-scene {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.st-parallax-scene:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.st-parallax-scene.active {
+  border-color: var(--amber);
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.st-parallax-scene .st-parallax-scene-kind {
+  font-size: 9px;
+  color: var(--text-dim);
+}
+
+.st-parallax-stage {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: #06080b;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.st-parallax-stage canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.st-parallax-stage-hint {
+  position: absolute;
+  left: 10px;
+  bottom: 8px;
+  margin: 0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(8, 10, 14, 0.72);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  pointer-events: none;
+}
+
+.st-parallax-missing,
+.st-parallax-empty {
+  display: grid;
+  place-items: center;
+  min-height: 200px;
+  padding: 24px;
+  text-align: center;
+}
+
+.st-parallax-missing p,
+.st-parallax-empty p {
+  margin: 0;
+  color: var(--text-muted);
+  max-width: 46ch;
+}
+
+.st-parallax-renderer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+  margin-top: 10px;
+  color: var(--text-dim);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+
+.st-parallax-renderer-row strong {
+  color: var(--text-muted);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.st-parallax-controls {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 12px;
+  align-items: center;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  margin-bottom: 12px;
+}
+
+.st-parallax-controls-label {
+  color: var(--text-dim);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+
+.st-parallax-controls .st-seg {
+  justify-self: start;
+}
+
+.st-parallax-feather-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.st-parallax-feather-row output {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.st-parallax-feather-row input[type='range'] {
+  width: 100%;
+  min-width: 0;
+  accent-color: var(--amber);
+  cursor: pointer;
+}
+
+.st-parallax-layer-list {
+  display: grid;
+  gap: 6px;
+}
+
+.st-parallax-layer {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 92px 64px;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.st-parallax-layer.hidden-layer {
+  opacity: 0.55;
+}
+
+.st-parallax-layer-index {
+  color: var(--amber);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.st-parallax-layer-z {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.st-parallax-layer-z span {
+  color: var(--text-dim);
+}
+
+.st-parallax-layer-coverage {
+  display: grid;
+  gap: 3px;
+}
+
+.st-parallax-layer-coverage .st-parallax-meter {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.st-parallax-layer-coverage .st-parallax-meter > span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(135deg, #f5a524, #d97706);
+}
+
+.st-parallax-layer-coverage .st-parallax-meter-count {
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.st-parallax-layer-visibility {
+  justify-self: end;
+}
+
+.st-parallax-side {
+  display: grid;
+  gap: 12px;
+  position: sticky;
+  top: calc(var(--topbar-h, 46px) + 16px);
+}
+
+.st-parallax-keys {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.st-parallax-keys dt {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+
+.st-parallax-keys dd {
+  margin: 0 0 6px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.st-parallax-note {
+  margin: 10px 0 0;
+}
+
+@media (max-width: 1080px) {
+  .st-parallax-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .st-parallax-side {
+    position: static;
+  }
+}
