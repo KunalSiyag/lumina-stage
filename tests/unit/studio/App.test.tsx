@@ -115,6 +115,16 @@ describe('hub shell', () => {
     expect(screen.getByTestId('turnaround-viewer-order')).toHaveTextContent('N · NE · E · SE · S · SW · W · NW');
   });
 
+  it('opens the Tileset Forge on its route instead of a placeholder', async () => {
+    render(<App />);
+    await goto('#/tiles');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Tileset Forge');
+    expect(screen.getByTestId('page-tiles')).toBeInTheDocument();
+    expect(screen.queryByTestId('tool-placeholder')).not.toBeInTheDocument();
+    expect(screen.getByTestId('link-hub')).toHaveAttribute('href', '#/');
+    expect(screen.getByTestId('tiles-layout-corner')).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('shows a not-found page with a link home instead of a blank view', async () => {
     render(<App />);
     await goto('#/nowhere');

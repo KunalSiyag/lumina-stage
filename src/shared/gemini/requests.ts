@@ -308,3 +308,30 @@ export function buildTurnaroundRequest({
   });
   return assemble('turnaround', body, '2K');
 }
+
+export interface TileMaterialRequestOptions {
+  /** What the material looks like, for example "mossy cobblestone". */
+  prompt: string;
+}
+
+/**
+ * One seamless square terrain material at 1K, opaque PNG, no references. The tile forge composes
+ * the autotile set locally from what comes back; the model is never asked for a whole sheet.
+ */
+export function buildTileMaterialRequest({ prompt }: TileMaterialRequestOptions): GeminiRequest {
+  const lines = [
+    prompt.trim(),
+    'A seamless tileable surface texture for a 2D game terrain, shown as one square tile.',
+    'The pattern wraps perfectly in every direction: whatever leaves the left edge continues at the right edge, and whatever leaves the top edge continues at the bottom edge, with no visible seam.',
+    'Fill the whole square edge to edge with detail at one uniform scale, evenly dense across the tile.',
+    'Flat, even lighting with no vignette and no gradient towards any edge, no cast shadows, no border, no frame, no text, no watermark.',
+  ];
+  const body = buildBody({
+    input: [textItem(lines.join('\n'))],
+    imageSize: '1K',
+    thinkingLevel: 'medium',
+    aspectRatio: '1:1',
+    background: 'opaque',
+  });
+  return assemble('tile', body, '1K');
+}

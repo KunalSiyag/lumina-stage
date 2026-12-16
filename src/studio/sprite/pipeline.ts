@@ -53,7 +53,7 @@ export async function candidateFromBytes(bytes: Uint8Array, meta: CandidateMeta)
   return { ...meta, image, hash, stats: await inspectAnchor(image), createdAt: Date.now() };
 }
 
-export function bytesFromBase64(data: string): Uint8Array {
+export function bytesFromBase64(data: string): Uint8Array<ArrayBuffer> {
   const binary = atob(data);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);

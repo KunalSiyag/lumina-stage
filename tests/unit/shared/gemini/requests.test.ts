@@ -4,6 +4,7 @@ import {
   buildNormalMapRequest,
   buildRepairRequest,
   buildStripRequest,
+  buildTileMaterialRequest,
   buildTurnaroundRequest,
   imageInputFromDataUrl,
   stripAspectRatio,
@@ -244,5 +245,47 @@ describe('buildTurnaroundRequest', () => {
     expect(() =>
       buildTurnaroundRequest({ reference: PNG_INPUT, layoutGuide: MASK_INPUT, directions: ['N', 'N', 'E', 'SE', 'S', 'SW', 'W', 'NW'] }),
     ).toThrow(RangeError);
+  });
+});
+
+describe('buildTileMaterialRequest', () => {
+  it('asks for one 1K square opaque PNG with no reference images', () => {
+    const request = buildTileMaterialRequest({ prompt: 'mossy cobblestone' });
+    expect(request).toMatchObject({ operation: 'tile', imageSize: '1K', referenceCount: 0 });
+    expect(request.body).toMatchObject({
+      model: 'gemini-nano-banana-3',
+      store: false,
+      generation_config: { thinking_level: 'medium' },
+      response_format: {
+        type: 'image',
+        background: 'opaque',
+        mime_type: 'image/png',
+        aspect_ratio: '1:1',
+        image_size: '1K',
+      },
+    });
+    expect(request.body.input).toHaveLength(1);
+    expect(request.body.input[0]!.type).toBe('text');
+    expect(textOf(request)).toContain('mossy cobblestone');
+  });
+
+  it('spells out the seamlessness, edge-wrap and flat-lighting rules the seam metric measures', () => {
+    const text = textOf(buildTileMaterialRequest({ prompt: 'wet slate' }));
+    expect(text).toMatch(/seamless/i);
+    expect(text).toMatch(/tileable/i);
+    expect(text).toMatch(/wraps.*in every direction/i);
+    expect(text).toMatch(/left edge.*right edge/i);
+    expect(text).toMatch(/top edge.*bottom edge/i);
+    expect(text).toMatch(/no visible seam/i);
+    expect(text).toMatch(/edge to edge/i);
+    expect(text).toMatch(/flat, even lighting/i);
+    expect(text).toMatch(/no vignette/i);
+    expect(text).toMatch(/no cast shadows, no border, no frame, no text, no watermark/i);
+  });
+
+  it('never sends a revision header field or backdrop words', () => {
+    const request = buildTileMaterialRequest({ prompt: 'wet slate' });
+    expect(JSON.stringify(request.body).toLowerCase()).not.toContain('api-revision');
+    expect(textOf(request)).not.toMatch(BACKDROP_WORDS);
   });
 });

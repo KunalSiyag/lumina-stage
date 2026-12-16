@@ -8,6 +8,7 @@ import { NotFoundPage } from './NotFound';
 import { RelightPage } from './Relight';
 import { SamplesPage } from './Samples';
 import { SpriteWizardPage } from './SpriteWizard';
+import { TilesPage } from './Tiles';
 import { ToolPlaceholder } from './ToolPlaceholder';
 import { TurnaroundPage } from './Turnaround';
 
@@ -19,6 +20,7 @@ export function pageFor(route: RouteInfo): ReactElement {
   if (route.name === 'relight') return <RelightPage />;
   if (route.name === 'arena') return <ArenaPage />;
   if (route.name === 'turnaround') return <TurnaroundPage />;
+  if (route.name === 'tiles') return <TilesPage />;
   if (route.name === 'sprites') return <SpriteWizardPage projectId={route.params.projectId} />;
   if (route.name === 'not-found') return <NotFoundPage path={route.path} />;
   const tool = toolBySlug(route.name);

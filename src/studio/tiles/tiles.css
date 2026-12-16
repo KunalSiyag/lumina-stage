@@ -1,0 +1,409 @@
+/* Tileset Forge. Tokens come from theme.css; every class is `st-` scoped. */
+
+.st-tiles-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 16px;
+  align-items: start;
+}
+
+.st-tiles-main {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.st-tiles-main .st-panel {
+  padding: 12px;
+}
+
+.st-tiles-labels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin: 0 2px 10px;
+  color: var(--text-dim);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+
+.st-tiles-labels strong {
+  color: var(--text);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.st-tiles-chip {
+  margin-left: auto;
+  color: var(--cyan);
+}
+
+.st-tiles-chip.generated {
+  color: var(--amber);
+}
+
+.st-tiles-split {
+  display: grid;
+  grid-template-columns: minmax(180px, 260px) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.st-tiles-material-view {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.st-tiles-material-view canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+}
+
+.st-tiles-seam {
+  display: grid;
+  gap: 6px;
+}
+
+.st-tiles-seam-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.st-tiles-seam-row .st-mono {
+  color: var(--text);
+}
+
+.st-tiles-meter {
+  position: relative;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.st-tiles-meter span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--fill, 0%);
+  border-radius: inherit;
+  background: var(--amber);
+}
+
+.st-tiles-meter.pass span {
+  background: #34d399;
+}
+
+.st-tiles-verdict {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+
+.st-tiles-verdict.pass {
+  border-color: rgba(52, 211, 153, 0.55);
+  color: #34d399;
+}
+
+.st-tiles-verdict.fail {
+  border-color: rgba(248, 113, 113, 0.55);
+  color: #f87171;
+}
+
+.st-tiles-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.st-tiles-controls .st-seg button {
+  min-width: 52px;
+}
+
+.st-tiles-controls-label {
+  color: var(--text-dim);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+
+.st-tiles-sheet-view {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #0b0e13;
+}
+
+.st-tiles-sheet-view canvas {
+  display: block;
+  width: 100%;
+  max-height: 320px;
+  height: auto;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.st-tiles-compose-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 10px 2px 0;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.st-tiles-compose-meta strong {
+  color: var(--text);
+}
+
+.st-tiles-palette {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(54px, 1fr));
+  gap: 6px;
+  max-height: 210px;
+  overflow-y: auto;
+  margin-bottom: 12px;
+  padding: 2px;
+}
+
+.st-tiles-palette:empty::after {
+  grid-column: 1 / -1;
+  padding: 10px;
+  color: var(--text-dim);
+  content: 'Composing the set…';
+  font-size: 11px;
+}
+
+.st-tiles-stamp {
+  display: grid;
+  gap: 3px;
+  padding: 4px 4px 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-muted);
+  cursor: pointer;
+  scroll-margin-top: calc(var(--topbar-h) + 16px);
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.st-tiles-stamp:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.st-tiles-stamp.selected {
+  border-color: var(--amber-line);
+  background: var(--amber-soft);
+  color: #fff;
+}
+
+.st-tiles-stamp canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 3px;
+  image-rendering: pixelated;
+}
+
+.st-tiles-stamp-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 9.5px;
+}
+
+.st-tiles-painter-view {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #0b0e13;
+}
+
+.st-tiles-painter-view canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: none;
+  image-rendering: pixelated;
+  cursor: crosshair;
+}
+
+.st-tiles-painter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.st-tiles-painter-bar .st-btn {
+  margin-left: auto;
+}
+
+.st-tiles-note {
+  margin: 8px 2px 0;
+  line-height: 1.55;
+}
+
+.st-tiles-side {
+  display: grid;
+  gap: 12px;
+}
+
+.st-tiles-side .st-pad {
+  padding: 14px;
+}
+
+.st-tiles-export-group {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.st-tiles-export-group-title {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-dim);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+
+.st-tiles-export-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.st-tiles-export-row .st-btn {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.st-tiles-export-row .st-btn[disabled] {
+  opacity: 0.5;
+}
+
+.st-tiles-export-result,
+.st-tiles-export-error {
+  margin-top: 10px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.st-tiles-calls ul {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.st-tiles-calls li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: 10.5px;
+}
+
+.st-tiles-generate {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 16px;
+  align-items: start;
+  margin-top: 16px;
+}
+
+.st-tiles-gen {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.st-tiles-request dd {
+  overflow-wrap: anywhere;
+}
+
+/* ---- Generation panel ---- */
+
+.st-tiles-generate .st-panel {
+  padding: 14px;
+}
+
+.st-tiles-field {
+  display: grid;
+  gap: 4px;
+}
+
+.st-tiles-field textarea {
+  width: 100%;
+  resize: vertical;
+  font-family: var(--font-sans);
+}
+
+.st-tiles-keys {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
+  margin: 0;
+  align-items: center;
+}
+
+.st-tiles-keys dt {
+  color: var(--text-muted);
+}
+
+.st-tiles-keys dd {
+  margin: 0;
+  text-align: right;
+  color: var(--text);
+  font-size: 11px;
+}
+
+@media (max-width: 1100px) {
+  .st-tiles-workspace,
+  .st-tiles-generate {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .st-tiles-side {
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    align-items: start;
+  }
+}
+
+@media (max-width: 720px) {
+  .st-tiles-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -82,7 +82,7 @@ export const TOOLS: readonly ToolDef[] = [
     group: 'experiment',
     sample: 'Mossy cobblestone',
     consumer: 'tiles',
-    ready: false,
+    ready: true,
   },
   {
     slug: 'parallax',
