@@ -4,7 +4,7 @@ import zlib from 'node:zlib';
 import { encode, type ImageData } from 'fast-png';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
-import { decodeImage, decodePngBytes, isPng } from '../../../../src/shared/image/decode';
+import { decodeImage, decodePngBytes, isPng, pngHeaderSize } from '../../../../src/shared/image/decode';
 
 const DEMO_DIR = path.resolve(__dirname, '../../../../public/demo');
 
@@ -171,5 +171,37 @@ describe('decodeImage', () => {
 
   it('says so when a non-PNG file cannot be decoded in this environment', async () => {
     await expect(decodeImage(Uint8Array.of(0xff, 0xd8, 0xff, 0xe0, 0, 0))).rejects.toThrow(/decode/i);
+  });
+});
+
+describe('pngHeaderSize', () => {
+  const whole = encode({ width: 300, height: 140, data: new Uint8Array(300 * 140 * 4), depth: 8, channels: 4 });
+
+  it('reads the declared size without decoding', () => {
+    expect(pngHeaderSize(whole)).toEqual({ width: 300, height: 140 });
+  });
+
+  it('still reads the size of a PNG truncated right after its header, which cannot be decoded', () => {
+    const headerOnly = whole.subarray(0, 33);
+    expect(() => decodePngBytes(headerOnly)).toThrow();
+    expect(pngHeaderSize(headerOnly)).toEqual({ width: 300, height: 140 });
+  });
+
+  it('reads unsigned big-endian dimensions above the signed 31-bit boundary', () => {
+    const header = Uint8Array.of(
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, // signature
+      0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, // IHDR chunk header
+      0xca, 0xfe, 0xba, 0xbe, 0x7f, 0xff, 0xff, 0xff, // width and height
+    );
+    expect(pngHeaderSize(header)).toEqual({ width: 0xcafebabe, height: 0x7fffffff });
+  });
+
+  it('returns null when there is no readable PNG header', () => {
+    expect(pngHeaderSize(whole.subarray(0, 23))).toBeNull();
+    expect(pngHeaderSize(new Uint8Array(0))).toBeNull();
+    const jpeg = Uint8Array.of(0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    expect(pngHeaderSize(jpeg)).toBeNull();
+    const notIhdr = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x44, 0x41, 0x54, 0, 0, 0, 0, 0, 0, 0, 0);
+    expect(pngHeaderSize(notIhdr)).toBeNull();
   });
 });

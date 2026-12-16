@@ -1,4 +1,5 @@
 import { GeminiError, generate, getGeminiState } from '../../shared/gemini';
+import { pngHeaderSize } from '../../shared/image/decode';
 import type { RgbaImage } from '../../shared/image/rgba';
 import { asGeminiError, failureFrom, localFailure, messageOf, type GenerationFailure } from '../sprite/failure';
 import { useLedgerStore } from '../sprite/ledgerStore';
@@ -85,6 +86,12 @@ export async function generateMaterial(): Promise<void> {
     if (!first) throw new GeminiError('no_image', 'Google answered without an image.', { code: 'no_image' });
 
     const png = bytesFromBase64(first.data);
+    const returned = (width: number, height: number): ReturnedMaterial => ({
+      width,
+      height,
+      mimeType: first.mimeType,
+      bytes: png,
+    });
     let image: RgbaImage;
     let hash: string;
     try {
@@ -93,14 +100,17 @@ export async function generateMaterial(): Promise<void> {
       image = decoded.image;
       hash = decoded.hash;
     } catch (cause) {
-      throw new GeminiError('no_image', `Google returned an image this browser could not read: ${messageOf(cause)}`, { code: 'no_image', cause });
+      // The bytes were paid for the moment Google answered 200, so they must stay downloadable
+      // even when this browser cannot decode them; the header size is the dimension they declare.
+      const header = pngHeaderSize(png);
+      fail(
+        failureFrom(
+          new GeminiError('no_image', `Google returned an image this browser could not read: ${messageOf(cause)} Nothing was adopted; you can download what came back.`, { code: 'no_image', cause }),
+        ),
+        returned(header?.width ?? 0, header?.height ?? 0),
+      );
+      return;
     }
-    const returned = (width: number, height: number): ReturnedMaterial => ({
-      width,
-      height,
-      mimeType: first.mimeType,
-      bytes: png,
-    });
     if (image.width * image.height > MAX_ANCHOR_PIXELS) {
       fail(
         localFailure(`Google returned a ${image.width} x ${image.height} image, larger than this forge reads (4096 x 4096). Nothing was adopted.`),

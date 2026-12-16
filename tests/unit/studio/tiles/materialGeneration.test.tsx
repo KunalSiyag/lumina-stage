@@ -3,6 +3,7 @@ import { Blob as NodeBlob } from 'node:buffer';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { encode } from 'fast-png';
 
 vi.mock('../../../../src/shared/pipeline/workers', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../../../src/shared/pipeline/workers')>();
@@ -294,4 +295,74 @@ describe('Material ingestion (unit test of the result wiring with a locally buil
     expect(studioTiles().composed!.sheetHash).toBe(sampleSheetHash);
     expect(studioTiles().generation.returned).toMatchObject({ width: 100, height: 100, mimeType: 'image/png' });
   }, 60_000);
+
+  it('keeps the paid bytes downloadable when the returned material cannot be decoded, and adopts nothing', async () => {
+    // Signature + IHDR survive, the rest of the stream does not: a paid answer this browser cannot read.
+    const undecodable = pngBytes(createImage(100, 100)).slice(0, 33);
+    const { google } = stubFetch(() => jsonResponse(200, interaction(undecodable)));
+    saveByokKey(SENTINEL);
+    useKeyStore.setState({ present: true });
+    await renderReady();
+    const sampleSheetHash = studioTiles().composed!.sheetHash;
+
+    await userEvent.setup().click(screen.getByTestId('tiles-generate'));
+    const banner = await screen.findByTestId('tiles-generate-error', {}, { timeout: 20_000 });
+
+    // The failure stays honest: the request was sent, Google answered, this browser cannot read it.
+    expect(banner).toHaveAttribute('data-kind', 'no_image');
+    expect(screen.getByTestId('tiles-generate-error-message')).toHaveTextContent(/Google returned an image this browser could not read/);
+    expect(screen.getByTestId('tiles-generate-error-message')).toHaveTextContent(/Nothing was adopted; you can download what came back/);
+    expect(screen.getByTestId('tiles-generation')).toHaveAttribute('data-status', 'failed');
+    expect(google).toHaveLength(1);
+
+    // What was paid for stays downloadable, exactly as with the too-large and non-divisible guards.
+    expect(screen.getByTestId('tiles-generate-returned')).toBeInTheDocument();
+    expect(screen.getByTestId('tiles-generate-returned')).toHaveTextContent('Download what Google returned (100×100)');
+    const snap = studioTiles();
+    expect(snap.generation).toMatchObject({
+      status: 'failed',
+      result: null,
+      returned: { width: 100, height: 100, mimeType: 'image/png', byteLength: 33 },
+    });
+
+    // Nothing was adopted: the sample set and the painter are untouched.
+    expect(snap.material).toMatchObject({ source: 'sample' });
+    expect(snap.composed!.sheetHash).toBe(sampleSheetHash);
+    expect(snap.painter.cells).toEqual([]);
+
+    // The ledger keeps exactly the entry the answered call wrote; the local failure changes nothing.
+    const ledger = await listLedger();
+    expect(ledger).toHaveLength(1);
+    expect(ledger[0]).toMatchObject({ operation: 'tile', ok: true, httpStatus: 200, chargedCostUsd: 0.0336 });
+  }, 60_000);
+
+  it('characterizes the too-large guard: fails honestly, adopts nothing and still offers the bytes', async () => {
+    // 4097 x 4097 is one row over the 4096 x 4096 this forge reads; a uniform gray plane keeps
+    // the payload cheap while the decode still produces the full oversized RGBA image.
+    const oversized = encode({ width: 4097, height: 4097, data: new Uint8Array(4097 * 4097), depth: 8, channels: 1 });
+    stubFetch(() => jsonResponse(200, interaction(oversized)));
+    saveByokKey(SENTINEL);
+    useKeyStore.setState({ present: true });
+    await renderReady();
+    const sampleSheetHash = studioTiles().composed!.sheetHash;
+
+    await userEvent.setup().click(screen.getByTestId('tiles-generate'));
+    const banner = await screen.findByTestId('tiles-generate-error', {}, { timeout: 60_000 });
+    expect(banner).toHaveAttribute('data-kind', 'local');
+    expect(screen.getByTestId('tiles-generate-error-message')).toHaveTextContent(/larger than this forge reads/);
+    expect(screen.getByTestId('tiles-generation')).toHaveAttribute('data-status', 'failed');
+    expect(screen.getByTestId('tiles-generate-returned')).toBeInTheDocument();
+    const snap = studioTiles();
+    expect(snap.generation).toMatchObject({
+      status: 'failed',
+      result: null,
+      returned: { width: 4097, height: 4097, mimeType: 'image/png' },
+    });
+    expect(snap.material).toMatchObject({ source: 'sample' });
+    expect(snap.composed!.sheetHash).toBe(sampleSheetHash);
+    expect(snap.painter.cells).toEqual([]);
+    const ledger = await listLedger();
+    expect(ledger).toHaveLength(1);
+    expect(ledger[0]).toMatchObject({ operation: 'tile', ok: true, httpStatus: 200, chargedCostUsd: 0.0336 });
+  }, 120_000);
 });

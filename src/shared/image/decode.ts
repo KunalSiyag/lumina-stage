@@ -7,6 +7,19 @@ export function isPng(bytes: Uint8Array): boolean {
   return bytes.length >= 8 && PNG_SIGNATURE.every((value, i) => bytes[i] === value);
 }
 
+/**
+ * The dimensions a PNG declares in its IHDR header, read without decoding anything: the honest
+ * size of bytes that cannot be decoded (for example a truncated stream), so a caller that paid
+ * for them can still describe what it offers for download. Null when there is no PNG header.
+ */
+export function pngHeaderSize(bytes: Uint8Array): { width: number; height: number } | null {
+  if (!isPng(bytes) || bytes.length < 24) return null;
+  if (String.fromCharCode(bytes[12]!, bytes[13]!, bytes[14]!, bytes[15]!) !== 'IHDR') return null;
+  const width = ((bytes[16]! << 24) | (bytes[17]! << 16) | (bytes[18]! << 8) | bytes[19]!) >>> 0;
+  const height = ((bytes[20]! << 24) | (bytes[21]! << 16) | (bytes[22]! << 8) | bytes[23]!) >>> 0;
+  return { width, height };
+}
+
 /** Reads one sample of `depth` bits (1, 2, 4 or 8) from a packed row. */
 function packedSample(data: ArrayLike<number>, rowStart: number, x: number, depth: number): number {
   if (depth === 8) return data[rowStart + x]!;
