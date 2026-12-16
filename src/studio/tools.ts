@@ -72,7 +72,7 @@ export const TOOLS: readonly ToolDef[] = [
     group: 'experiment',
     sample: 'Fox idle and walk strips',
     consumer: 'arena',
-    ready: false,
+    ready: true,
   },
   {
     slug: 'tiles',

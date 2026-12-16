@@ -1,0 +1,231 @@
+/* Playtest Arena. Tokens come from theme.css; every class is `st-` scoped. */
+
+.st-arena-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 16px;
+  align-items: start;
+}
+
+.st-arena-stage {
+  min-width: 0;
+  padding: 12px;
+}
+
+.st-arena-labels,
+.st-arena-hud {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  color: var(--text-dim);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+
+.st-arena-labels {
+  margin: 0 2px 10px;
+}
+
+.st-arena-labels strong,
+.st-arena-hud strong {
+  color: var(--text);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.st-arena-mode {
+  margin-left: auto;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-muted);
+}
+
+.st-arena-mode.preview {
+  border-color: var(--amber-line);
+  background: var(--amber-soft);
+  color: #fff;
+}
+
+.st-arena-canvas-wrap {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--viewport);
+}
+
+.st-arena-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  outline: none;
+}
+
+.st-arena-canvas:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--amber-line);
+}
+
+.st-arena-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 20px;
+  background: rgba(6, 8, 11, 0.72);
+  color: var(--amber);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+
+.st-arena-overlay.error {
+  color: #fecaca;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+.st-arena-hud {
+  padding: 10px 2px 0;
+}
+
+.st-arena-grounded {
+  margin-left: auto;
+  color: var(--cyan);
+}
+
+.st-arena-grounded[data-on='true'] {
+  color: var(--green);
+}
+
+.st-arena-side {
+  display: grid;
+  gap: 12px;
+}
+
+.st-arena-side .st-chooser,
+.st-arena-side .st-pad {
+  padding: 14px;
+}
+
+.st-arena-side .st-chooser-list {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.st-arena-clips {
+  display: grid;
+  gap: 6px;
+}
+
+.st-arena-clip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'name roles'
+    'meta roles';
+  align-items: center;
+  gap: 2px 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-muted);
+  text-align: left;
+  cursor: pointer;
+  scroll-margin-top: calc(var(--topbar-h) + 16px);
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.st-arena-clip:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.st-arena-clip.selected {
+  border-color: var(--amber-line);
+  background: var(--amber-soft);
+  color: #fff;
+}
+
+.st-arena-clip:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.st-arena-clip-name {
+  grid-area: name;
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.st-arena-clip-meta {
+  grid-area: meta;
+  color: var(--text-dim);
+  font-size: 10px;
+}
+
+.st-arena-clip-roles {
+  grid-area: roles;
+  display: flex;
+  gap: 4px;
+}
+
+.st-arena-clip.playing .st-arena-clip-name::after {
+  content: ' ▸';
+  color: var(--amber);
+}
+
+.st-arena-note {
+  margin-top: 10px;
+  line-height: 1.55;
+}
+
+.st-arena-keys {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
+  margin: 0;
+  align-items: center;
+}
+
+.st-arena-keys dt {
+  color: var(--text-muted);
+}
+
+.st-arena-keys dd {
+  margin: 0;
+  text-align: right;
+}
+
+.st-arena-keys kbd {
+  display: inline-block;
+  min-width: 22px;
+  padding: 1px 6px;
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-align: center;
+}
+
+@media (max-width: 1100px) {
+  .st-arena-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .st-arena-side {
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    align-items: start;
+  }
+}
