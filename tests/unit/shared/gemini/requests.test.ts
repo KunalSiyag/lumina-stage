@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildAnchorRequest,
+  buildNormalMapRequest,
   buildRepairRequest,
   buildStripRequest,
   imageInputFromDataUrl,
@@ -140,6 +141,55 @@ describe('buildRepairRequest', () => {
     expect(request).toMatchObject({ referenceCount: 3, imageSize: '1K' });
     expect(request.body.input[2]).toEqual({ type: 'image', mime_type: 'image/png', data: PNG_INPUT.data });
     expect(textOf(request)).toContain('Image 3 is the character reference');
+  });
+});
+
+describe('buildNormalMapRequest', () => {
+  it('sends the selected source as the only image and asks for an opaque 1K PNG with the source framing', () => {
+    const request = buildNormalMapRequest({ source: PNG_INPUT });
+    expect(request).toMatchObject({ operation: 'normal', imageSize: '1K', referenceCount: 1 });
+    expect(request.body).toMatchObject({ model: 'gemini-nano-banana-3', store: false });
+    expect(request.body.generation_config).toEqual({ thinking_level: 'high' });
+    expect(request.body.response_format).toEqual({
+      type: 'image',
+      background: 'opaque',
+      mime_type: 'image/png',
+      image_size: '1K',
+    });
+    expect(request.body.response_format).not.toHaveProperty('aspect_ratio');
+    expect(request.body.input.map((item) => item.type)).toEqual(['text', 'image']);
+    expect(request.body.input[1]).toEqual({ type: 'image', mime_type: 'image/png', data: PNG_INPUT.data });
+    expect(request.body).not.toHaveProperty('response_modalities');
+  });
+
+  it('allows 2K for strips and refuses 4K and 8K', () => {
+    expect(buildNormalMapRequest({ source: PNG_INPUT, imageSize: '2K' })).toMatchObject({
+      imageSize: '2K',
+      body: { response_format: { image_size: '2K' } },
+    });
+    for (const imageSize of ['4K', '8K'] as const) {
+      expect(() => buildNormalMapRequest({ source: PNG_INPUT, imageSize: imageSize as '2K' })).toThrow(RangeError);
+    }
+  });
+
+  it('states the camera-space convention the local converter decodes and asks to keep geometry and framing', () => {
+    const text = textOf(buildNormalMapRequest({ source: PNG_INPUT }));
+    expect(text).toContain('R = (1 - x) / 2');
+    expect(text).toContain('G = (1 + y) / 2');
+    expect(text).toContain('B = (1 + z) / 2');
+    expect(text).toMatch(/facing left is \(255, 128, 128\)/);
+    expect(text).toMatch(/facing right is \(0, 128, 128\)/);
+    expect(text).toMatch(/do not move, crop, rescale/i);
+    expect(text).toMatch(/pixel for pixel/i);
+    expect(text).not.toMatch(BACKDROP_WORDS);
+    expect(JSON.stringify(buildNormalMapRequest({ source: PNG_INPUT }).body).toLowerCase()).not.toContain('api-revision');
+  });
+
+  it('mentions animation frames only for a multi-frame source', () => {
+    expect(textOf(buildNormalMapRequest({ source: PNG_INPUT }))).not.toMatch(/frames/i);
+    expect(textOf(buildNormalMapRequest({ source: PNG_INPUT, imageSize: '2K', multiFrame: true }))).toMatch(
+      /each frame/i,
+    );
   });
 });
 

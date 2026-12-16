@@ -166,6 +166,44 @@
   height: auto;
 }
 
+.st-relight-request {
+  margin: 0 0 8px;
+}
+
+.st-relight-generate-note {
+  margin: 0 0 10px;
+  line-height: 1.55;
+}
+
+.st-relight-generate {
+  flex: 1;
+}
+
+.st-relight-calls {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.st-relight-calls ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.st-relight-calls li {
+  display: grid;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
 .st-relight-light-list {
   display: grid;
   gap: 4px;

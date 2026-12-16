@@ -45,7 +45,8 @@ interface BodyOptions {
   imageSize: ImageSize;
   thinkingLevel: ThinkingLevel;
   aspectRatio?: AspectRatio;
-  transparent: boolean;
+  /** `auto` leaves the field out and lets the model decide. */
+  background: 'transparent' | 'opaque' | 'auto';
   textAndImage?: boolean;
 }
 
@@ -58,7 +59,7 @@ function buildBody(options: BodyOptions): InteractionBody {
     generation_config: { thinking_level: options.thinkingLevel },
     response_format: {
       type: 'image',
-      ...(options.transparent ? { background: 'transparent' as const } : {}),
+      ...(options.background === 'auto' ? {} : { background: options.background }),
       mime_type: 'image/png',
       ...(options.aspectRatio ? { aspect_ratio: options.aspectRatio } : {}),
       image_size: options.imageSize,
@@ -108,7 +109,7 @@ export function buildAnchorRequest({ prompt, references = [] }: AnchorRequestOpt
     imageSize: '1K',
     thinkingLevel: 'medium',
     aspectRatio: '1:1',
-    transparent: true,
+    background: 'transparent',
   });
   return assemble('anchor', body, '1K');
 }
@@ -143,7 +144,7 @@ export function buildStripRequest({ prompt, frameCount, anchor, layoutGuide }: S
     imageSize: '2K',
     thinkingLevel: 'high',
     aspectRatio: stripAspectRatio(frameCount),
-    transparent: true,
+    background: 'transparent',
   });
   return assemble('strip', body, '2K');
 }
@@ -188,8 +189,52 @@ export function buildRepairRequest({
     input,
     imageSize,
     thinkingLevel: 'medium',
-    transparent,
+    background: transparent ? 'transparent' : 'auto',
     textAndImage: true,
   });
   return assemble('repair', body, imageSize);
+}
+
+/** Normal maps follow the size policy: 1K by default, 2K for strips, never 4K or 8K. */
+export type NormalMapImageSize = '1K' | '2K';
+
+export interface NormalMapRequestOptions {
+  /** The sprite or strip exactly as the project holds it. */
+  source: ImageInput;
+  imageSize?: NormalMapImageSize;
+  /** True when the source is a strip of several animation frames. */
+  multiFrame?: boolean;
+}
+
+/**
+ * A camera-space normal map registered with the source. The colour convention is the one the local
+ * converter decodes (left-facing is red), and the output is opaque because the sprite's own alpha masks it
+ * locally. No aspect ratio is forced, so the output keeps the source's shape.
+ */
+export function buildNormalMapRequest({
+  source,
+  imageSize = '1K',
+  multiFrame = false,
+}: NormalMapRequestOptions): GeminiRequest {
+  if (imageSize !== '1K' && imageSize !== '2K') {
+    throw new RangeError(`A normal map is requested at 1K or 2K, got ${String(imageSize)}.`);
+  }
+  const text = [
+    'Image 1 is a 2D game sprite. Paint its surface normal map in camera space, registered pixel for pixel with image 1.',
+    'Keep the exact canvas, framing, silhouette and pose: do not move, crop, rescale, re-centre or redraw the figure, and add or remove nothing.',
+    ...(multiFrame
+      ? ['Image 1 holds several animation frames side by side: give each frame its own normal map in its own place.']
+      : []),
+    'Encode the unit normal of every pixel (x to the right, y up, z towards the viewer) as R = (1 - x) / 2, G = (1 + y) / 2, B = (1 + z) / 2, scaled to 0-255.',
+    'So a surface facing the viewer is (128, 128, 255), facing left is (255, 128, 128), facing right is (0, 128, 128), facing up is (128, 255, 128) and facing down is (128, 0, 128).',
+    'Show orientation only: leave out the lighting, shading, shadows, highlights, colours and textures of image 1. Blend smoothly over rounded forms and change sharply at hard edges.',
+    'Every pixel outside the figure gets the viewer-facing value (128, 128, 255). No text.',
+  ].join('\n');
+  const body = buildBody({
+    input: [textItem(text), imageItem(source)],
+    imageSize,
+    thinkingLevel: 'high',
+    background: 'opaque',
+  });
+  return assemble('normal', body, imageSize);
 }

@@ -15,7 +15,7 @@ function formatTimestamp(ms: number): string {
 }
 
 /**
- * Displays the persisted IndexedDB cost ledger for anchor, strip, and repair generation attempts.
+ * Displays the persisted IndexedDB cost ledger for anchor, strip, repair and normal-map generation attempts.
  * Sample selection and uploads add zero rows; failed calls record HTTP status/code and $0.0000 charged.
  */
 export function CostLedgerPanel() {
@@ -59,7 +59,7 @@ export function CostLedgerPanel() {
       <div className="st-ledger-head">
         <div className="st-sec-head st-ledger-title">
           <span>GENERATION COST LEDGER (PERSISTED)</span>
-          <span className="st-hint">Anchor · Strip · Repair · $0 charged on failure</span>
+          <span className="st-hint">Anchor · Strip · Repair · Normal · $0 charged on failure</span>
         </div>
         <div className="st-ledger-controls">
           <div className="st-seg" role="group" aria-label="Ledger scope">

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { GeminiError, type GeminiRequest, type GeminiResult } from '../../../../src/shared/gemini';
 import { createImage, type RgbaImage } from '../../../../src/shared/image/rgba';
 import { resetAutomation } from '../../../../src/studio/automation';
 import type { ChosenSpriteProject } from '../../../../src/studio/library/types';
@@ -9,6 +10,7 @@ import { relightSnapshot, resetRelight, useRelight } from '../../../../src/studi
 
 type MockPipelinePayload = {
   bytes?: Uint8Array;
+  image?: RgbaImage;
   rawNormal?: RgbaImage;
   options?: { flipGreen: boolean };
 };
@@ -30,6 +32,7 @@ const mocks = vi.hoisted(() => {
     scene,
     constructor: vi.fn(function () { return scene; }),
     call: vi.fn<(operation: string, payload: MockPipelinePayload) => Promise<MockNormalResult>>(),
+    generate: vi.fn<(request: GeminiRequest, options?: { projectId?: string }) => Promise<GeminiResult>>(),
     project: {
       source: 'sample',
       id: 'p1',
@@ -41,7 +44,12 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock('../../../../src/studio/relight/RelightScene', () => ({ RelightScene: mocks.constructor }));
-vi.mock('../../../../src/studio/sprite/pipeline', () => ({
+vi.mock('../../../../src/shared/gemini', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/shared/gemini')>()),
+  generate: mocks.generate,
+}));
+vi.mock('../../../../src/studio/sprite/pipeline', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/studio/sprite/pipeline')>()),
   pipelineClient: () => ({ call: mocks.call, terminate: vi.fn() }),
 }));
 vi.mock('../../../../src/studio/components/ProjectChooser', () => ({
@@ -73,6 +81,9 @@ function mockNormalOperations(
     operation: string,
     payload: MockPipelinePayload,
   ): Promise<MockNormalResult> => {
+    if (operation === 'encodePng') {
+      return { bytes: new Uint8Array([payload.image?.width ?? 0]) } as unknown as MockNormalResult;
+    }
     if (operation === 'decode') {
       const identity = payload.bytes?.[0] ?? 0;
       return { image: filledImage(2, 2, identity), hash: `decoded-${identity}` };
@@ -94,12 +105,57 @@ function mockNormalOperations(
   return converted;
 }
 
+/** What a completed call hands back: one PNG whose first byte stands for its content in the pipeline mock. */
+function returned(identity: number, operation: GeminiRequest['operation'] = 'normal'): GeminiResult {
+  return {
+    images: [{ mimeType: 'image/png', data: btoa(String.fromCharCode(identity)) }],
+    texts: [],
+    interactionId: 'v1_test',
+    ledger: {
+      id: 'entry',
+      operation,
+      model: 'gemini-nano-banana-3',
+      timestamp: 0,
+      durationMs: 1,
+      imageSize: '2K',
+      referenceCount: 1,
+      source: 'byok',
+      httpStatus: 200,
+      code: null,
+      ok: true,
+      estimatedCostUsd: 0.0521,
+      chargedCostUsd: 0.0521,
+      projectId: 'p1',
+    },
+  };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function addWalkStrip() {
+  const walk = filledImage(4, 2, 40);
+  mocks.project.strips = [{ assetId: 'strip-walk', image: walk, hash: 'walk', label: 'Walk', requestedCount: 1 }];
+  return walk;
+}
+
 beforeEach(() => {
   resetAutomation();
   resetRelight();
   vi.clearAllMocks();
-  mocks.call.mockReset().mockResolvedValue({ image: mocks.image, hash: 'normal-hash' });
+  mocks.call.mockReset().mockImplementation(async (operation) =>
+    operation === 'encodePng'
+      ? ({ bytes: new Uint8Array([1]) } as unknown as MockNormalResult)
+      : { image: mocks.image, hash: 'normal-hash' });
   mocks.project.strips = [];
+  mocks.generate.mockReset();
   useRelight.getState().setNormalSource('fallback');
 });
 
@@ -229,5 +285,183 @@ describe('RelightPage', () => {
     await waitFor(() => expect(relightSnapshot().normalHash).toBe('converted-2-direct'));
     await user.click(screen.getByTestId('relight-flip-green'));
     await waitFor(() => expect(relightSnapshot().normalHash).toBe('converted-2-flipped'));
+  });
+});
+
+describe('RelightPage normal-map generation', () => {
+  it('sends the selected strip through the shared client and shows its converted map under both conventions', async () => {
+    const walk = addWalkStrip();
+    mockNormalOperations();
+    mocks.generate.mockResolvedValue(returned(7));
+    const user = userEvent.setup();
+    render(<RelightPage />);
+    await user.click(screen.getByTestId('choose'));
+    await waitFor(() => expect(relightSnapshot().normalHash).toBe('fallback-hash'));
+    await user.selectOptions(screen.getByTestId('relight-sprite-select'), 'strip-walk');
+    await waitFor(() => expect(relightSnapshot().normalStatus).toBe('ready'));
+
+    expect(screen.getByTestId('relight-generate')).toHaveTextContent('$0.0521');
+    await user.click(screen.getByTestId('relight-generate'));
+
+    await waitFor(() => expect(relightSnapshot().normalHash).toBe('converted-7-direct'));
+    expect(mocks.generate).toHaveBeenCalledTimes(1);
+    const [request, options] = mocks.generate.mock.calls[0]!;
+    expect(request).toMatchObject({ operation: 'normal', imageSize: '2K', referenceCount: 1 });
+    expect(options).toEqual({ projectId: 'p1' });
+    expect(mocks.call).toHaveBeenCalledWith('encodePng', { image: walk });
+    expect(relightSnapshot()).toMatchObject({
+      normalSource: 'painted',
+      normalOrigin: 'generated',
+      generation: { status: 'succeeded', target: { spriteKey: 'strip-walk', projectId: 'p1' } },
+    });
+    await waitFor(() => expect(mocks.scene.setSprite).toHaveBeenLastCalledWith(walk, expect.anything()));
+
+    await user.click(screen.getByTestId('relight-flip-green'));
+    await waitFor(() => expect(relightSnapshot().normalHash).toBe('converted-7-flipped'));
+  });
+
+  it('keeps the current map and makes one call when Google rejects the key', async () => {
+    mocks.generate.mockRejectedValue(
+      new GeminiError('auth', 'API key not valid. Please pass a valid API key.', {
+        status: 400,
+        code: 'API_KEY_INVALID',
+        upstreamMessage: 'API key not valid. Please pass a valid API key.',
+      }),
+    );
+    const user = userEvent.setup();
+    render(<RelightPage />);
+    await user.click(screen.getByTestId('choose'));
+    await waitFor(() => expect(relightSnapshot().normalHash).toBe('normal-hash'));
+    const rendered = mocks.scene.setSprite.mock.calls.length;
+
+    await user.click(screen.getByTestId('relight-generate'));
+
+    const banner = await screen.findByTestId('relight-generate-error');
+    expect(banner).toHaveAttribute('data-kind', 'auth');
+    expect(screen.getByTestId('relight-generate-error-meta')).toHaveTextContent('HTTP 400 · API_KEY_INVALID');
+    expect(screen.getByTestId('relight-generate-error-kept')).toHaveTextContent(/current normal map/i);
+    expect(mocks.generate).toHaveBeenCalledTimes(1);
+    expect(relightSnapshot()).toMatchObject({
+      normalSource: 'fallback',
+      normalStatus: 'ready',
+      normalHash: 'normal-hash',
+      generation: { status: 'failed', failure: { kind: 'auth', status: 400, code: 'API_KEY_INVALID' } },
+    });
+    expect(mocks.scene.setSprite).toHaveBeenCalledTimes(rendered);
+    expect(screen.getByTestId('relight-generate')).toBeEnabled();
+  });
+
+  it('explains a missing key and offers the local map without touching the preview', async () => {
+    mocks.generate.mockRejectedValue(new GeminiError('missing_key', 'No Gemini API key is available.', { code: 'missing_key' }));
+    const user = userEvent.setup();
+    render(<RelightPage />);
+    await user.click(screen.getByTestId('choose'));
+    await waitFor(() => expect(relightSnapshot().normalStatus).toBe('ready'));
+    useRelight.getState().setNormalSource('painted');
+    await waitFor(() => expect(relightSnapshot().normalStatus).toBe('error'));
+
+    await user.click(screen.getByTestId('relight-generate'));
+    expect(await screen.findByTestId('relight-generate-error-message')).toHaveTextContent(/Nothing was sent to Google/);
+    expect(screen.queryByTestId('relight-generate-error-meta')).toBeNull();
+    expect(screen.getByTestId('relight-generate-error-key')).toBeInTheDocument();
+    await user.click(screen.getByTestId('relight-generate-error-sample'));
+    await waitFor(() => expect(relightSnapshot()).toMatchObject({ normalSource: 'fallback', normalStatus: 'ready' }));
+    expect(screen.queryByTestId('relight-generate-error')).toBeNull();
+  });
+
+  it('allows one request at a time', async () => {
+    const pending = deferred<GeminiResult>();
+    mocks.generate.mockReturnValue(pending.promise);
+    mockNormalOperations();
+    const user = userEvent.setup();
+    render(<RelightPage />);
+    await user.click(screen.getByTestId('choose'));
+    await waitFor(() => expect(relightSnapshot().normalStatus).toBe('ready'));
+
+    await user.click(screen.getByTestId('relight-generate'));
+    await waitFor(() => expect(screen.getByTestId('relight-generate')).toBeDisabled());
+    fireEvent.click(screen.getByTestId('relight-generate'));
+    expect(mocks.generate).toHaveBeenCalledTimes(1);
+    expect(relightSnapshot().generation.status).toBe('running');
+
+    await act(async () => {
+      pending.resolve(returned(5));
+      await pending.promise;
+    });
+    await waitFor(() => expect(relightSnapshot().normalHash).toBe('converted-5-direct'));
+    expect(screen.getByTestId('relight-generate')).toBeEnabled();
+  });
+
+  it('lands a late result on its own sprite and leaves the current selection alone', async () => {
+    addWalkStrip();
+    const pending = deferred<GeminiResult>();
+    mocks.generate.mockReturnValue(pending.promise);
+    mockNormalOperations();
+    const user = userEvent.setup();
+    render(<RelightPage />);
+    await user.click(screen.getByTestId('choose'));
+    await waitFor(() => expect(relightSnapshot().normalHash).toBe('fallback-hash'));
+    await user.selectOptions(screen.getByTestId('relight-sprite-select'), 'strip-walk');
+    await waitFor(() => expect(relightSnapshot().normalStatus).toBe('ready'));
+    await user.click(screen.getByTestId('relight-generate'));
+    await user.selectOptions(screen.getByTestId('relight-sprite-select'), 'anchor');
+    await waitFor(() => expect(relightSnapshot()).toMatchObject({ sprite: { key: 'anchor' }, normalStatus: 'ready' }));
+
+    await act(async () => {
+      pending.resolve(returned(8));
+      await pending.promise;
+    });
+    await waitFor(() => expect(relightSnapshot().generation.status).toBe('succeeded'));
+    expect(relightSnapshot()).toMatchObject({ sprite: { key: 'anchor' }, normalSource: 'fallback', normalHash: 'fallback-hash' });
+
+    await user.selectOptions(screen.getByTestId('relight-sprite-select'), 'strip-walk');
+    await user.click(screen.getByTestId('relight-normal-painted'));
+    await waitFor(() => expect(relightSnapshot().normalHash).toBe('converted-8-direct'));
+    expect(relightSnapshot().normalOrigin).toBe('generated');
+  });
+
+  it('keeps a map imported while the request was running', async () => {
+    const pending = deferred<GeminiResult>();
+    mocks.generate.mockReturnValue(pending.promise);
+    mockNormalOperations();
+    const user = userEvent.setup();
+    render(<RelightPage />);
+    await user.click(screen.getByTestId('choose'));
+    await waitFor(() => expect(relightSnapshot().normalHash).toBe('fallback-hash'));
+    await user.click(screen.getByTestId('relight-generate'));
+    await user.upload(
+      screen.getByTestId('relight-normal-upload'),
+      new File([new Uint8Array([3])], 'mine.png', { type: 'image/png' }),
+    );
+    await waitFor(() => expect(relightSnapshot().normalHash).toBe('converted-3-direct'));
+
+    await act(async () => {
+      pending.resolve(returned(9));
+      await pending.promise;
+    });
+    await waitFor(() => expect(relightSnapshot().generation.status).toBe('discarded'));
+    expect(screen.getByTestId('relight-generate-notice')).toHaveTextContent(/imported/i);
+    expect(relightSnapshot()).toMatchObject({ normalHash: 'converted-3-direct', normalOrigin: 'upload' });
+    expect(mocks.call.mock.calls.some(([operation, payload]) => operation === 'convertNormals' && payload.rawNormal?.data[0] === 9)).toBe(false);
+  });
+
+  it('drops a result whose project was chosen again while it ran', async () => {
+    const pending = deferred<GeminiResult>();
+    mocks.generate.mockReturnValue(pending.promise);
+    mockNormalOperations();
+    const user = userEvent.setup();
+    render(<RelightPage />);
+    await user.click(screen.getByTestId('choose'));
+    await waitFor(() => expect(relightSnapshot().normalHash).toBe('fallback-hash'));
+    await user.click(screen.getByTestId('relight-generate'));
+    await user.click(screen.getByTestId('choose'));
+    await waitFor(() => expect(relightSnapshot().normalStatus).toBe('ready'));
+
+    await act(async () => {
+      pending.resolve(returned(6));
+      await pending.promise;
+    });
+    await waitFor(() => expect(relightSnapshot().generation.status).toBe('discarded'));
+    expect(relightSnapshot()).toMatchObject({ normalSource: 'fallback', normalHash: 'fallback-hash' });
   });
 });

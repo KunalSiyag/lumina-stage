@@ -8,16 +8,40 @@ import { RgbaCanvas } from '../components/RgbaCanvas';
 import type { ChosenSpriteProject } from '../library/types';
 import { sampleUrl } from '../samples/manifest';
 import { pipelineClient } from '../sprite/pipeline';
-import { convertPaintedNormal, inflateSpriteNormal, normalCacheKey } from '../relight/normalMaps';
+import { requestNormalMap } from '../relight/normalGeneration';
+import { NormalGeneratePanel } from '../relight/NormalGeneratePanel';
+import {
+  convertPaintedNormal,
+  inflateSpriteNormal,
+  normalCacheKey,
+  PaintedNormals,
+  type NormalOrigin,
+  type RawNormalEntry,
+  type SpriteRef,
+} from '../relight/normalMaps';
 import { RelightScene } from '../relight/RelightScene';
-import { relightSnapshot, spriteOptions, useRelight, type RelightSpriteMeta } from '../relight/relightStore';
+import {
+  relightSnapshot,
+  spriteOptions,
+  useRelight,
+  type RawNormalInfo,
+  type RelightSpriteMeta,
+} from '../relight/relightStore';
 import { RIG_IDS, type CinemaRigId } from '../relight/rig';
 import '../relight/relight.css';
 
 interface NormalResult {
   image: RgbaImage;
   hash: string;
+  origin: NormalOrigin | null;
+  raw: RawNormalInfo | null;
 }
+
+const ORIGIN_TEXT: Record<NormalOrigin, string> = {
+  sample: 'Sample NB3 map',
+  upload: 'Imported map',
+  generated: 'Generated with NB3',
+};
 
 function toSpriteMeta(option: RelightSpriteMeta & { image: RgbaImage }): RelightSpriteMeta {
   return {
@@ -34,8 +58,11 @@ export function RelightPage() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sceneRef = useRef<RelightScene | null>(null);
   const normalCache = useRef(new Map<string, NormalResult>());
-  const rawNormals = useRef(new Map<string, RgbaImage>());
+  const painted = useRef(new PaintedNormals());
   const normalOperation = useRef(0);
+  /** Bumped whenever a project is (re)chosen, which empties every map held for the previous choice. */
+  const projectSession = useRef(0);
+  const mounted = useRef(true);
   const [chosenProject, setChosenProject] = useState<ChosenSpriteProject | null>(null);
   const [normalResult, setNormalResult] = useState<(NormalResult & { key: string }) | null>(null);
   const [rawRevision, setRawRevision] = useState(0);
@@ -50,6 +77,8 @@ export function RelightPage() {
   const normalStatus = useRelight((state) => state.normalStatus);
   const normalError = useRelight((state) => state.normalError);
   const normalHash = useRelight((state) => state.normalHash);
+  const normalOrigin = useRelight((state) => state.normalOrigin);
+  const normalRaw = useRelight((state) => state.normalRaw);
   const flipGreen = useRelight((state) => state.flipGreen);
   const applyPreset = useRelight((state) => state.applyPreset);
   const options = useMemo(() => (chosenProject ? spriteOptions(chosenProject) : []), [chosenProject]);
@@ -65,6 +94,13 @@ export function RelightPage() {
     : null;
 
   useEffect(() => registerAutomation('relight', relightSnapshot), []);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!canvasRef.current) return;
@@ -121,21 +157,30 @@ export function RelightPage() {
       if (cached) return cached;
       let result: NormalResult;
       if (normalSource === 'fallback') {
-        result = await inflateSpriteNormal(client, selectedOption.image, flipGreen);
+        result = { ...(await inflateSpriteNormal(client, selectedOption.image, flipGreen)), origin: null, raw: null };
       } else {
-        const rawKey = `${currentProject.id}:${currentSprite.key}`;
-        let raw = rawNormals.current.get(rawKey);
+        const ref: SpriteRef = { projectId: currentProject.id, spriteId: currentSprite.key };
+        let raw: RawNormalEntry | undefined = painted.current.get(ref);
         if (!raw && currentSprite.sampleId === 'fox-anchor') {
           const response = await globalThis.fetch(sampleUrl('fox-normal.png'));
           if (!response.ok) throw new Error(`The sample normal map answered HTTP ${response.status}.`);
           const decoded = await client.call('decode', { bytes: new Uint8Array(await response.arrayBuffer()) });
-          raw = decoded.image;
-          if (normalOperation.current === operation) rawNormals.current.set(rawKey, raw);
+          if (normalOperation.current === operation) painted.current.fillSample(ref, decoded.image);
+          raw = painted.current.get(ref) ?? { image: decoded.image, origin: 'sample' };
         }
         if (!raw) {
-          throw new Error('Import an NB3-painted normal map for this sprite, or choose Local inflation.');
+          throw new Error('Import an NB3-painted normal map for this sprite, generate one, or choose Local inflation.');
         }
-        result = await convertPaintedNormal(client, raw, selectedOption.image, flipGreen);
+        const converted = await convertPaintedNormal(client, raw.image, selectedOption.image, flipGreen);
+        result = {
+          ...converted,
+          origin: raw.origin,
+          raw: {
+            width: raw.image.width,
+            height: raw.image.height,
+            resampled: raw.image.width !== selectedOption.image.width || raw.image.height !== selectedOption.image.height,
+          },
+        };
       }
       if (normalOperation.current === operation) normalCache.current.set(key, result);
       return result;
@@ -145,7 +190,13 @@ export function RelightPage() {
       .then((result) => {
         if (normalOperation.current !== operation) return;
         setNormalResult({ ...result, key });
-        useRelight.getState().setNormalState({ normalStatus: 'ready', normalHash: result.hash, normalError: null });
+        useRelight.getState().setNormalState({
+          normalStatus: 'ready',
+          normalHash: result.hash,
+          normalError: null,
+          normalOrigin: result.origin,
+          normalRaw: result.raw,
+        });
       })
       .catch((error: unknown) => {
         if (normalOperation.current !== operation) return;
@@ -166,8 +217,9 @@ export function RelightPage() {
     const first = nextOptions[0];
     if (!first) return;
     normalOperation.current += 1;
+    projectSession.current += 1;
     normalCache.current.clear();
-    rawNormals.current.clear();
+    painted.current.clear();
     setNormalResult(null);
     setChosenProject(selected);
     useRelight.getState().setProject(selected, toSpriteMeta(first));
@@ -179,27 +231,33 @@ export function RelightPage() {
     useRelight.getState().setSprite(toSpriteMeta(next));
   }
 
+  /**
+   * Installs a new painted map for one sprite. Only when that sprite is still on screen does the view switch to
+   * it; otherwise the map waits for the user to come back, and the current selection is left alone.
+   */
+  function replacePainted(ref: SpriteRef, entry: RawNormalEntry) {
+    painted.current.replace(ref, entry, normalCache.current);
+    const state = useRelight.getState();
+    if (state.project?.id !== ref.projectId || state.sprite?.key !== ref.spriteId) return;
+    // Synchronously retire any conversion of the old map so it cannot write back before the effect reruns.
+    normalOperation.current += 1;
+    state.setNormalSource('painted');
+    setRawRevision((value) => value + 1);
+  }
+
   async function importNormal(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file || !project || !sprite) return;
+    const ref: SpriteRef = { projectId: project.id, spriteId: sprite.key };
+    const session = projectSession.current;
     const operation = ++normalOperation.current;
     useRelight.getState().setNormalState({ normalStatus: 'loading', normalHash: null, normalError: null });
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const decoded = await pipelineClient().call('decode', { bytes }, [bytes.buffer]);
-      if (normalOperation.current !== operation) return;
-      rawNormals.current.set(`${project.id}:${sprite.key}`, decoded.image);
-      for (const flip of [false, true]) {
-        normalCache.current.delete(normalCacheKey({
-          projectId: project.id,
-          spriteId: sprite.key,
-          source: 'painted',
-          flipGreen: flip,
-        }));
-      }
-      useRelight.getState().setNormalSource('painted');
-      setRawRevision((value) => value + 1);
+      if (normalOperation.current !== operation || projectSession.current !== session) return;
+      replacePainted(ref, { image: decoded.image, origin: 'upload' });
     } catch (error) {
       if (normalOperation.current !== operation) return;
       useRelight.getState().setNormalState({
@@ -208,6 +266,36 @@ export function RelightPage() {
         normalError: error instanceof Error ? error.message : String(error),
       });
     }
+  }
+
+  async function generateNormal() {
+    if (!project || !sprite || !selectedOption) return;
+    const ref: SpriteRef = { projectId: project.id, spriteId: sprite.key };
+    const session = projectSession.current;
+    const version = painted.current.version(ref);
+    const target = { projectId: project.id, spriteKey: sprite.key, label: sprite.label, kind: sprite.kind };
+    const returned = await requestNormalMap(target, selectedOption.image);
+    if (!returned) return;
+    const settle = useRelight.getState().setGeneration;
+    if (!mounted.current || projectSession.current !== session) {
+      settle({
+        status: 'discarded',
+        notice: `The map for ${target.label} arrived after the project was chosen again, so it was not applied. The call is still on the ledger.`,
+      });
+      return;
+    }
+    if (painted.current.version(ref) !== version) {
+      settle({
+        status: 'discarded',
+        notice: `A map was imported for ${target.label} while Google was working, so the imported map was kept and the generated one was not applied.`,
+      });
+      return;
+    }
+    replacePainted(ref, { image: returned.image, origin: 'generated' });
+    settle({
+      status: 'succeeded',
+      notice: `Generated map applied to ${target.label} (${returned.image.width}×${returned.image.height}, converted at the sprite's size).`,
+    });
   }
 
   function pointerDown(event: PointerEvent<HTMLCanvasElement>) {
@@ -350,8 +438,15 @@ export function RelightPage() {
 
               {normalStatus === 'error' && <p className="st-banner error" role="alert" data-testid="relight-normal-error">{normalError}</p>}
               {normalStatus === 'ready' && (
-                <p className="st-notice ok" data-testid="relight-normal-ready">
-                  {normalSource === 'painted' ? 'Converted + alpha masked' : 'Deterministic local map'} · {normalHash?.slice(0, 12)}
+                <p className="st-notice ok" data-testid="relight-normal-ready" data-origin={normalOrigin ?? 'fallback'}>
+                  {normalSource === 'painted'
+                    ? `${normalOrigin ? ORIGIN_TEXT[normalOrigin] : 'Painted map'} · converted + alpha masked`
+                    : 'Deterministic local map'} · {normalHash?.slice(0, 12)}
+                  {normalRaw?.resampled && (
+                    <span className="st-fine" data-testid="relight-normal-resampled">
+                      {' '}· resampled from {normalRaw.width}×{normalRaw.height}
+                    </span>
+                  )}
                 </p>
               )}
               {normalImage && (
@@ -360,6 +455,14 @@ export function RelightPage() {
                 </div>
               )}
             </section>
+
+            <NormalGeneratePanel
+              projectId={chosenProject.id}
+              sprite={sprite}
+              hasMap={normalImage !== null}
+              onGenerate={() => void generateNormal()}
+              onUseFallback={() => useRelight.getState().setNormalSource('fallback')}
+            />
 
             <section className="st-panel st-pad">
               <div className="st-sec-head"><span>LIGHTS IN THIS RIG</span><span>{lights.length}</span></div>

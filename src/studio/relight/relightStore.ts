@@ -1,7 +1,9 @@
 import { create } from 'zustand';
 import type { ChosenSpriteProject } from '../library/types';
 import { lightingForRig, movePreviewLight, RIG_IDS, type CinemaRigId, type PreviewLight, type PreviewLighting, type Vec3 } from './rig';
-import type { NormalSource } from './normalMaps';
+import type { GenerationFailure } from '../sprite/failure';
+import type { NormalOrigin, NormalSource } from './normalMaps';
+import type { NormalRequestSummary } from './normalGeneration';
 
 export interface RelightSpriteMeta {
   key: string;
@@ -10,6 +12,39 @@ export interface RelightSpriteMeta {
   sampleId: string | null;
   width: number;
   height: number;
+}
+
+export interface NormalGenerationTarget {
+  projectId: string;
+  spriteKey: string;
+  label: string;
+  kind: 'anchor' | 'strip';
+}
+
+export type NormalGenerationStatus = 'idle' | 'running' | 'succeeded' | 'failed' | 'discarded';
+
+export interface NormalGenerationState {
+  status: NormalGenerationStatus;
+  /** Presses of Generate that started a request. */
+  attempts: number;
+  target: NormalGenerationTarget | null;
+  request: NormalRequestSummary | null;
+  failure: GenerationFailure | null;
+  /** What happened to a returned map: applied, or why it was not. */
+  notice: string | null;
+  /** The decoded map Google returned, before resampling and conversion. */
+  result: { width: number; height: number; hash: string } | null;
+}
+
+export interface RawNormalInfo {
+  width: number;
+  height: number;
+  /** True when the painted map was resampled to the sprite's size before conversion. */
+  resampled: boolean;
+}
+
+export function idleNormalGeneration(): NormalGenerationState {
+  return { status: 'idle', attempts: 0, target: null, request: null, failure: null, notice: null, result: null };
 }
 
 export interface RelightPointer {
@@ -26,9 +61,13 @@ interface RelightState extends PreviewLighting {
   normalStatus: 'idle' | 'loading' | 'ready' | 'error';
   normalHash: string | null;
   normalError: string | null;
+  /** Painted source only: where the displayed map came from and its size before conversion. */
+  normalOrigin: NormalOrigin | null;
+  normalRaw: RawNormalInfo | null;
   flipGreen: boolean;
   dragging: boolean;
   pointer: RelightPointer | null;
+  generation: NormalGenerationState;
   setProject: (project: ChosenSpriteProject, sprite: RelightSpriteMeta) => void;
   setSprite: (sprite: RelightSpriteMeta) => void;
   applyPreset: (id: CinemaRigId) => void;
@@ -37,8 +76,22 @@ interface RelightState extends PreviewLighting {
   endDrag: () => void;
   setNormalSource: (source: NormalSource) => void;
   setFlipGreen: (flipGreen: boolean) => void;
-  setNormalState: (state: Pick<RelightState, 'normalStatus' | 'normalHash' | 'normalError'>) => void;
+  setNormalState: (
+    state: Pick<RelightState, 'normalStatus' | 'normalHash' | 'normalError'> &
+      Partial<Pick<RelightState, 'normalOrigin' | 'normalRaw'>>,
+  ) => void;
+  setGeneration: (patch: Partial<NormalGenerationState>) => void;
+  /** Clears a finished attempt's message; a running request is left alone. */
+  dismissGeneration: () => void;
 }
+
+const NORMAL_IDLE = {
+  normalStatus: 'idle',
+  normalHash: null,
+  normalError: null,
+  normalOrigin: null,
+  normalRaw: null,
+} as const;
 
 export function spriteOptions(project: ChosenSpriteProject): Array<RelightSpriteMeta & { image: ChosenSpriteProject['strips'][number]['image'] }> {
   const options: Array<RelightSpriteMeta & { image: ChosenSpriteProject['strips'][number]['image'] }> = [];
@@ -67,29 +120,31 @@ export function spriteOptions(project: ChosenSpriteProject): Array<RelightSprite
   return options;
 }
 
+function settledGeneration(generation: NormalGenerationState): NormalGenerationState {
+  return generation.status === 'running' ? generation : { ...generation, status: 'idle', failure: null, notice: null };
+}
+
 export const useRelight = create<RelightState>((set) => ({
   ...lightingForRig('golden'),
   project: null,
   sprite: null,
   selectedLightIndex: 0,
   normalSource: 'painted',
-  normalStatus: 'idle',
-  normalHash: null,
-  normalError: null,
+  ...NORMAL_IDLE,
   flipGreen: false,
   dragging: false,
   pointer: null,
-  setProject: (project, sprite) => set({
+  generation: idleNormalGeneration(),
+  setProject: (project, sprite) => set((state) => ({
     project: { source: project.source, id: project.id, name: project.name },
     sprite,
-    normalStatus: 'idle',
-    normalHash: null,
-    normalError: null,
+    ...NORMAL_IDLE,
     selectedLightIndex: 0,
     dragging: false,
     pointer: null,
-  }),
-  setSprite: (sprite) => set({ sprite, normalStatus: 'idle', normalHash: null, normalError: null }),
+    generation: settledGeneration(state.generation),
+  })),
+  setSprite: (sprite) => set((state) => ({ sprite, ...NORMAL_IDLE, generation: settledGeneration(state.generation) })),
   applyPreset: (id) => set({ ...lightingForRig(id), selectedLightIndex: 0, dragging: false }),
   selectLight: (index) => set((state) => ({ selectedLightIndex: Math.max(0, Math.min(index, state.lights.length - 1)) })),
   dragLight: (index, position, pointer) => set((state) => ({
@@ -99,9 +154,11 @@ export const useRelight = create<RelightState>((set) => ({
     pointer,
   })),
   endDrag: () => set({ dragging: false }),
-  setNormalSource: (normalSource) => set({ normalSource, normalStatus: 'idle', normalHash: null, normalError: null }),
-  setFlipGreen: (flipGreen) => set({ flipGreen, normalStatus: 'idle', normalHash: null, normalError: null }),
+  setNormalSource: (normalSource) => set({ normalSource, ...NORMAL_IDLE }),
+  setFlipGreen: (flipGreen) => set({ flipGreen, ...NORMAL_IDLE }),
   setNormalState: (state) => set(state),
+  setGeneration: (patch) => set((state) => ({ generation: { ...state.generation, ...patch } })),
+  dismissGeneration: () => set((state) => ({ generation: settledGeneration(state.generation) })),
 }));
 
 export function resetRelight(): void {
@@ -111,12 +168,11 @@ export function resetRelight(): void {
     sprite: null,
     selectedLightIndex: 0,
     normalSource: 'painted',
-    normalStatus: 'idle',
-    normalHash: null,
-    normalError: null,
+    ...NORMAL_IDLE,
     flipGreen: false,
     dragging: false,
     pointer: null,
+    generation: idleNormalGeneration(),
   });
 }
 
@@ -135,9 +191,20 @@ export function relightSnapshot() {
     normalStatus: state.normalStatus,
     normalHash: state.normalHash,
     normalError: state.normalError,
+    normalOrigin: state.normalOrigin,
+    normalRaw: state.normalRaw ? { ...state.normalRaw } : null,
     flipGreen: state.flipGreen,
     dragging: state.dragging,
     pointer: state.pointer,
     mapping: { xyScale: 4, zBase: 2, zScale: 4 },
+    generation: {
+      status: state.generation.status,
+      attempts: state.generation.attempts,
+      target: state.generation.target ? { ...state.generation.target } : null,
+      request: state.generation.request ? { ...state.generation.request } : null,
+      failure: state.generation.failure ? { ...state.generation.failure } : null,
+      notice: state.generation.notice,
+      result: state.generation.result ? { ...state.generation.result } : null,
+    },
   };
 }

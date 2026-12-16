@@ -233,6 +233,29 @@ describe('request and success path', () => {
     expect(result.ledger).toMatchObject({ operation: 'strip', imageSize: '2K', referenceCount: 2, chargedCostUsd: 0.0538 });
   });
 
+  it('records a failed normal-map call once as a normal operation with nothing charged', async () => {
+    useKey();
+    const fetchSpy = stubFetch(async () => jsonResponse(400, ARRAY_SHAPED_400));
+    const normal = gemini.buildNormalMapRequest({ source: PNG_INPUT, imageSize: '2K', multiFrame: true });
+
+    const error = await failure(gemini.generate(normal, { projectId: 'p1' }));
+
+    expect(error).toMatchObject({ kind: 'auth', status: 400, code: 'API_KEY_INVALID' });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(ledger).toHaveLength(1);
+    expect(ledger[0]).toMatchObject({
+      operation: 'normal',
+      imageSize: '2K',
+      referenceCount: 1,
+      httpStatus: 400,
+      code: 'API_KEY_INVALID',
+      ok: false,
+      estimatedCostUsd: 0.0521,
+      chargedCostUsd: 0,
+      projectId: 'p1',
+    });
+  });
+
   it('keeps a generated image when the ledger hook throws', async () => {
     useKey();
     stubFetch(async () => jsonResponse(200, successBody()));
