@@ -102,7 +102,7 @@ export const TOOLS: readonly ToolDef[] = [
     group: 'experiment',
     sample: 'Eight fox views',
     consumer: 'turnaround',
-    ready: false,
+    ready: true,
   },
   {
     slug: 'photo',

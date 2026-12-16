@@ -1,0 +1,354 @@
+/* Turnaround viewer. Tokens come from theme.css; every class is `st-` scoped. */
+
+.st-turn-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 16px;
+  align-items: start;
+}
+
+.st-turn-viewer {
+  min-width: 0;
+  padding: 12px;
+}
+
+.st-turn-labels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin: 0 2px 10px;
+  color: var(--text-dim);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+
+.st-turn-labels strong {
+  color: var(--text);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.st-turn-sample-chip {
+  margin-left: auto;
+  color: var(--cyan);
+}
+
+.st-turn-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: clamp(320px, 58vh, 600px);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  outline: none;
+  overscroll-behavior: contain;
+}
+
+.st-turn-stage:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--amber-line);
+}
+
+.st-turn-canvas {
+  position: absolute;
+  inset: 12px 68px;
+  display: block;
+  width: calc(100% - 136px);
+  height: calc(100% - 24px);
+  object-fit: contain;
+}
+
+.st-turn-arrow {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-top: -22px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+  backdrop-filter: blur(18px);
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.st-turn-arrow.prev {
+  left: 14px;
+}
+
+.st-turn-arrow.next {
+  right: 14px;
+}
+
+.st-turn-arrow:hover:not(:disabled) {
+  border-color: var(--amber-line);
+  background: var(--amber-soft);
+}
+
+.st-turn-arrow:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.st-turn-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 20px;
+  background: rgba(6, 8, 11, 0.72);
+  color: var(--amber);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+
+.st-turn-overlay.error {
+  color: #fecaca;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+.st-turn-readout {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 12px 4px 10px;
+}
+
+.st-turn-direction {
+  min-width: 44px;
+  color: var(--amber);
+  font-size: 26px;
+  font-weight: 600;
+}
+
+.st-turn-direction-name {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.st-turn-position {
+  margin-left: auto;
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
+.st-turn-strip {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.st-turn-chip {
+  display: grid;
+  gap: 4px;
+  padding: 4px 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-muted);
+  cursor: pointer;
+  scroll-margin-top: calc(var(--topbar-h) + 16px);
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.st-turn-chip:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.st-turn-chip.selected {
+  border-color: var(--amber-line);
+  background: var(--amber-soft);
+  color: #fff;
+}
+
+.st-turn-chip-thumb {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 288 / 544;
+  max-height: 96px;
+  overflow: hidden;
+  border-radius: 4px;
+}
+
+.st-turn-chip-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.st-turn-chip-label {
+  font-size: 10px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.st-turn-side {
+  display: grid;
+  gap: 12px;
+}
+
+.st-turn-side .st-pad {
+  padding: 14px;
+}
+
+.st-turn-compass {
+  display: grid;
+  grid-template-columns: repeat(3, 40px);
+  grid-template-rows: repeat(3, 40px);
+  gap: 4px;
+  justify-content: center;
+  margin: 4px 0 8px;
+}
+
+.st-turn-compass-point,
+.st-turn-compass-hub {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
+.st-turn-compass-hub {
+  border-style: dashed;
+}
+
+.st-turn-compass-point.active {
+  border-color: var(--amber-line);
+  background: var(--amber-soft);
+  color: #fff;
+}
+
+.st-turn-note {
+  margin-top: 8px;
+  line-height: 1.55;
+}
+
+.st-turn-seg {
+  display: flex;
+  margin-bottom: 10px;
+}
+
+.st-turn-seg button {
+  flex: 1;
+}
+
+.st-turn-sheet-map {
+  display: grid;
+  gap: 3px;
+}
+
+.st-turn-sheet-cell {
+  display: grid;
+  place-items: center;
+  height: 26px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.st-turn-sheet-cell.active {
+  border-color: var(--amber-line);
+  color: #fff;
+}
+
+.st-turn-export {
+  width: 100%;
+  margin-top: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  scroll-margin-top: calc(var(--topbar-h) + 16px);
+}
+
+.st-turn-export-result,
+.st-turn-export-error {
+  margin-top: 10px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.st-turn-order {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.st-turn-order dt {
+  color: var(--text-muted);
+}
+
+.st-turn-order dd {
+  margin: 0 0 6px;
+  color: var(--text);
+  font-size: 11px;
+}
+
+.st-turn-keys {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
+  margin: 0;
+  align-items: center;
+}
+
+.st-turn-keys dt {
+  color: var(--text-muted);
+}
+
+.st-turn-keys dd {
+  margin: 0;
+  text-align: right;
+  font-size: 11px;
+}
+
+.st-turn-keys kbd {
+  display: inline-block;
+  min-width: 22px;
+  padding: 1px 6px;
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-align: center;
+}
+
+@media (max-width: 1100px) {
+  .st-turn-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .st-turn-side {
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    align-items: start;
+  }
+}
+
+@media (max-width: 640px) {
+  .st-turn-strip {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .st-turn-canvas {
+    inset: 12px 60px;
+    width: calc(100% - 120px);
+  }
+}

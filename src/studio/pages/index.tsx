@@ -9,6 +9,7 @@ import { RelightPage } from './Relight';
 import { SamplesPage } from './Samples';
 import { SpriteWizardPage } from './SpriteWizard';
 import { ToolPlaceholder } from './ToolPlaceholder';
+import { TurnaroundPage } from './Turnaround';
 
 /** One place that maps a route to its page. A tool's own page replaces its placeholder here. */
 export function pageFor(route: RouteInfo): ReactElement {
@@ -17,6 +18,7 @@ export function pageFor(route: RouteInfo): ReactElement {
   if (route.name === 'library') return <LibraryPage />;
   if (route.name === 'relight') return <RelightPage />;
   if (route.name === 'arena') return <ArenaPage />;
+  if (route.name === 'turnaround') return <TurnaroundPage />;
   if (route.name === 'sprites') return <SpriteWizardPage projectId={route.params.projectId} />;
   if (route.name === 'not-found') return <NotFoundPage path={route.path} />;
   const tool = toolBySlug(route.name);

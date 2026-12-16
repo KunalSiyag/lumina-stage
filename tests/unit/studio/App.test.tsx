@@ -105,6 +105,16 @@ describe('hub shell', () => {
     expect(studio().route).toEqual({ path: '/library', name: 'library', params: {} });
   });
 
+  it('opens the Turnaround viewer on its route instead of a placeholder', async () => {
+    render(<App />);
+    await goto('#/turnaround');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Turnaround');
+    expect(screen.getByTestId('page-turnaround')).toBeInTheDocument();
+    expect(screen.queryByTestId('tool-placeholder')).not.toBeInTheDocument();
+    expect(screen.getByTestId('link-hub')).toHaveAttribute('href', '#/');
+    expect(screen.getByTestId('turnaround-viewer-order')).toHaveTextContent('N · NE · E · SE · S · SW · W · NW');
+  });
+
   it('shows a not-found page with a link home instead of a blank view', async () => {
     render(<App />);
     await goto('#/nowhere');
