@@ -249,6 +249,26 @@ export function buildAnchorFigure(): RasterImage {
 export const buildStripUneven4 = (): RasterImage => drawStrip(STRIP_UNEVEN_4);
 export const buildStripTouching = (): RasterImage => drawStrip(STRIP_TOUCHING);
 
+/**
+ * 256x256 fully opaque unstructured noise: every pixel an independent pseudorandom
+ * colour from a fixed-seed LCG (high bits only, plain integer arithmetic). The pixel
+ * pass uploads it to prove grid detection reports low confidence instead of a lattice.
+ */
+export const NOISE_256 = { width: 256, height: 256 } as const;
+
+export function buildNoise256(): RasterImage {
+  const image = raster(NOISE_256.width, NOISE_256.height);
+  let state = 0x9e3779b9 >>> 0;
+  const nextByte = (): number => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return (state >>> 23) & 0xff;
+  };
+  for (let i = 0; i < NOISE_256.width * NOISE_256.height; i += 1) {
+    image.data.set([nextByte(), nextByte(), nextByte(), 255], i * 4);
+  }
+  return image;
+}
+
 export function encodeFixturePng(image: RasterImage): Uint8Array {
   const png = new PNG({ width: image.width, height: image.height });
   png.data.set(image.data);
@@ -259,4 +279,5 @@ export const UPLOAD_FIXTURES = {
   'anchor-figure.png': buildAnchorFigure,
   'strip-uneven-4.png': buildStripUneven4,
   'strip-touching.png': buildStripTouching,
+  'noise-256.png': buildNoise256,
 } as const;

@@ -6,6 +6,7 @@ export * from './cycles';
 export * from './depth';
 export * from './guide';
 export * from './normals';
+export * from './pixelize';
 export * from './repair';
 export * from './seam';
 export * from './slice';

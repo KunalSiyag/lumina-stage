@@ -11,6 +11,7 @@ import type { SliceOptions, SliceResult } from '../slice';
 import type { DepthBandOptions, DepthBandsResult, DepthMap, DepthMode } from '../depth';
 import type { ChromaKeyOptions, CutoutResult } from '../chroma';
 import type { CycleKind, CycleOptions, CycleResult, PhotoCyclesResult } from '../cycles';
+import type { GridDetectOptions, GridDetection, PixelizeOptions, PixelizeResult } from '../pixelize';
 
 /** Every operation the pipeline worker offers, with the payload it takes and the value it resolves to. */
 export interface WorkerOps {
@@ -93,6 +94,16 @@ export interface WorkerOps {
   buildPhotoCycles: {
     payload: { image: RgbaImage; options?: CycleOptions };
     result: PhotoCyclesResult;
+  };
+  /** One character-level pixel-grid detection pass over every frame; reports confidence. */
+  detectGrid: {
+    payload: { frames: RgbaImage[]; options?: GridDetectOptions };
+    result: GridDetection;
+  };
+  /** The pixel-art pass: one shared grid and palette per character, optional ordered dither, binary alpha. */
+  pixelize: {
+    payload: { frames: RgbaImage[]; options?: PixelizeOptions };
+    result: PixelizeResult;
   };
 }
 

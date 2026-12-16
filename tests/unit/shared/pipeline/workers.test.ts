@@ -6,6 +6,7 @@ import { alphaStats } from '../../../../src/shared/pipeline/alpha';
 import { decodeDepthMap, splitDepthBands, type DepthBandsResult, type DepthMap } from '../../../../src/shared/pipeline/depth';
 import { cutout, type CutoutResult } from '../../../../src/shared/pipeline/chroma';
 import { buildCycle, buildPhotoCycles, type CycleResult, type PhotoCyclesResult } from '../../../../src/shared/pipeline/cycles';
+import { detectGrid, pixelizeCharacter, type PixelizeResult } from '../../../../src/shared/pipeline/pixelize';
 import { convertNanoBananaNormal, flipNormalGreen, inflateNormalMap } from '../../../../src/shared/pipeline/normals';
 import { sliceFrames, sliceStrip } from '../../../../src/shared/pipeline/slice';
 import { buildAsymmetricSprite } from '../../../fixtures/normals/builders';
@@ -31,6 +32,30 @@ function photoSubject(): RgbaImage {
   fillRect(image, 10, 8, 20, 14, [200, 60, 40, 255]);
   for (let y = 8; y <= 21; y += 1) setPixel(image, 10, y, [104, 111, 32, 255]);
   return image;
+}
+
+/** Fake-pixel frames on an exact 4-px lattice: the pixel pass's detectable case. */
+function latticeFrames(): RgbaImage[] {
+  const colours = [
+    [255, 0, 77],
+    [255, 163, 0],
+    [0, 228, 54],
+    [41, 173, 255],
+    [126, 37, 83],
+    [255, 241, 232],
+    [29, 43, 83],
+  ] as const;
+  const frame = (phase: number): RgbaImage => {
+    const image = blank(32, 32);
+    for (let ny = 0; ny < 8; ny += 1) {
+      for (let nx = 0; nx < 8; nx += 1) {
+        const [r, g, b] = colours[(5 * nx + 3 * ny + phase) % 7]!;
+        fillRect(image, nx * 4, ny * 4, 4, 4, [r, g, b, 255]);
+      }
+    }
+    return image;
+  };
+  return [frame(0), frame(3), frame(5)];
 }
 
 describe('worker message handlers (the pure core of every worker)', () => {
@@ -275,6 +300,38 @@ describe('worker message handlers (the pure core of every worker)', () => {
     expect(bad.transfer).toEqual([]);
   });
 
+  it('detectGrid and pixelize match the direct calls and move their buffers', async () => {
+    const frames = latticeFrames();
+    const directDetect = detectGrid(frames);
+    expect(directDetect).toMatchObject({ x: 4, y: 4, reliable: true, frameCount: 3 });
+
+    const det = await handleRequest({ id: 50, op: 'detectGrid', payload: { frames } });
+    expect(det.response).toEqual({ id: 50, ok: true, result: directDetect });
+    expect(det.transfer).toEqual([]);
+
+    const options = { grid: 4, palette: 'pico-8' as const, dither: 'bayer4' as const };
+    const direct = pixelizeCharacter(frames, options);
+    const px = await handleRequest({ id: 51, op: 'pixelize', payload: { frames, options } });
+    expect(px.response.ok).toBe(true);
+    if (!px.response.ok) return;
+    const got = px.response.result as PixelizeResult;
+    expect(got).toMatchObject({
+      grid: { x: 4, y: 4 },
+      gridSource: 'manual',
+      paletteSource: 'fixed',
+      paletteName: 'PICO-8',
+      dither: 'bayer4',
+    });
+    expect(got.palette).toEqual(direct.palette);
+    expect(got.frames.map((f) => [f.width, f.height])).toEqual(direct.frames.map((f) => [f.width, f.height]));
+    expect(got.frames.map((f) => [...f.data])).toEqual(direct.frames.map((f) => [...f.data]));
+    expect(px.transfer).toEqual(got.frames.map((f) => f.data.buffer));
+
+    const bad = await handleRequest({ id: 52, op: 'pixelize', payload: { frames: [], options } });
+    expect(bad.response).toMatchObject({ id: 52, ok: false, error: { name: 'RangeError' } });
+    expect(bad.transfer).toEqual([]);
+  });
+
   it('turns a thrown error into a failed response instead of throwing', async () => {
     const bad = await handleRequest({ id: 6, op: 'extractFrames', payload: { image: strip(), boxes: [{ x: 190, y: 0, w: 50, h: 5 }] } });
     expect(bad.response).toMatchObject({ id: 6, ok: false, error: { name: 'RangeError' } });
@@ -444,6 +501,24 @@ describe('worker client', () => {
     expect(cycles.idle.frames.map((f) => [...f.data])).toEqual(directCycles.idle.frames.map((f) => [...f.data]));
     expect(cycles.walk.frames.map((f) => [...f.data])).toEqual(directCycles.walk.frames.map((f) => [...f.data]));
     expect(cycles.idle.frames.every((f) => f.width === cycles.cell.w && f.height === cycles.cell.h)).toBe(true);
+    client.terminate();
+  });
+
+  it('runs detectGrid and pixelize across structured clones with buffer transfer', async () => {
+    const client = createWorkerClient(() => new CloningWorker());
+    const source = latticeFrames();
+    const copies = source.map((f) => ({ width: f.width, height: f.height, data: new Uint8ClampedArray(f.data) }));
+
+    const detection = await client.call('detectGrid', { frames: copies });
+    expect(detection).toEqual(detectGrid(source));
+    expect(detection.reliable).toBe(true);
+
+    const px = await client.call('pixelize', { frames: copies }, copies.map((f) => f.data.buffer as ArrayBuffer));
+    expect(copies.every((f) => f.data.byteLength === 0)).toBe(true);
+    const direct = pixelizeCharacter(source);
+    expect(px.grid).toEqual(direct.grid);
+    expect(px.palette).toEqual(direct.palette);
+    expect(px.frames.map((f) => [...f.data])).toEqual(direct.frames.map((f) => [...f.data]));
     client.terminate();
   });
 

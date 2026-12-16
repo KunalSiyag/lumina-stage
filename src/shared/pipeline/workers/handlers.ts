@@ -13,6 +13,7 @@ import { extractFrames, sliceFrames, sliceStrip } from '../slice';
 import { decodeDepthMap, splitDepthBands } from '../depth';
 import { cutout } from '../chroma';
 import { buildCycle, buildPhotoCycles } from '../cycles';
+import { detectGrid, pixelizeCharacter } from '../pixelize';
 import { toErrorPayload, type WorkerRequest, type WorkerResponse } from './protocol';
 
 export interface HandledRequest {
@@ -136,6 +137,12 @@ async function run(request: WorkerRequest): Promise<{ result: unknown; transfer:
       const { image, options } = request.payload;
       const result = buildPhotoCycles(image, options);
       return { result, transfer: buffersOf([...result.idle.frames, ...result.walk.frames]) };
+    }
+    case 'detectGrid':
+      return { result: detectGrid(request.payload.frames, request.payload.options), transfer: [] };
+    case 'pixelize': {
+      const result = pixelizeCharacter(request.payload.frames, request.payload.options);
+      return { result, transfer: buffersOf(result.frames) };
     }
     default:
       throw new TypeError(`Unknown pipeline operation "${String((request as { op?: unknown }).op)}".`);
