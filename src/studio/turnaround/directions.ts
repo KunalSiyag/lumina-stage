@@ -1,7 +1,9 @@
-/** Viewer and exported-sheet order: clockwise from the back view (N), as seen from above. */
-export const TURNAROUND_DIRECTIONS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
+import { TURNAROUND_VIEW_ORDER, type TurnaroundViewLabel } from '../../shared/gemini/requests';
 
-export type TurnaroundDirection = (typeof TURNAROUND_DIRECTIONS)[number];
+/** Viewer and exported-sheet order: clockwise from the back view (N), as seen from above. Generation asks for the same order. */
+export const TURNAROUND_DIRECTIONS = TURNAROUND_VIEW_ORDER;
+
+export type TurnaroundDirection = TurnaroundViewLabel;
 
 export const DIRECTION_NAMES: Record<TurnaroundDirection, string> = {
   N: 'North · back view',

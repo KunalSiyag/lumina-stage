@@ -331,8 +331,189 @@
   text-align: center;
 }
 
+/* ---- Generation: reference chooser + priced Generate ---- */
+
+.st-turn-generate {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 16px;
+  align-items: start;
+  margin-top: 16px;
+}
+
+.st-turn-gen {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.st-turn-gen .st-turn-note {
+  margin-top: 0;
+}
+
+.st-turn-ref {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.st-turn-ref-thumb {
+  display: grid;
+  flex: 0 0 56px;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.st-turn-ref-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.st-turn-ref-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.st-turn-ref-name {
+  overflow: hidden;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.st-turn-field {
+  display: grid;
+  gap: 4px;
+}
+
+.st-turn-field textarea {
+  width: 100%;
+  resize: vertical;
+  font-family: var(--font-sans);
+}
+
+.st-turn-request dd {
+  overflow-wrap: anywhere;
+}
+
+.st-turn-calls {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.st-turn-calls ul {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.st-turn-calls li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: 10.5px;
+}
+
+.st-turn-sample-chip.generated {
+  color: var(--amber);
+}
+
+/* ---- Saved turnarounds ---- */
+
+.st-turn-sources {
+  display: grid;
+  gap: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.st-turn-source {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: 'thumb name' 'thumb sub';
+  align-items: center;
+  gap: 0 10px;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.st-turn-source > .st-turn-source-name {
+  grid-area: name;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.st-turn-source > .st-fine {
+  grid-area: sub;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.st-turn-source-thumb {
+  display: grid;
+  grid-area: thumb;
+  place-items: center;
+  width: 64px;
+  height: 32px;
+  overflow: hidden;
+  border-radius: 4px;
+}
+
+.st-turn-source-thumb img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.st-turn-source:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+}
+
+.st-turn-source.selected {
+  border-color: var(--amber-line);
+  background: var(--amber-soft);
+}
+
+.st-turn-source:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 @media (max-width: 1100px) {
-  .st-turn-workspace {
+  .st-turn-workspace,
+  .st-turn-generate {
     grid-template-columns: minmax(0, 1fr);
   }
 

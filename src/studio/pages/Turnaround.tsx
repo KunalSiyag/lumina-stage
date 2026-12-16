@@ -3,7 +3,10 @@ import { registerAutomation } from '../automation';
 import { PageHeader } from '../components/PageHeader';
 import { RgbaCanvas } from '../components/RgbaCanvas';
 import { DIRECTION_NAMES, SHEET_LAYOUTS, TURNAROUND_DIRECTIONS, wheelStep, type SheetLayoutId } from '../turnaround/directions';
-import { turnaroundBaseName, turnaroundSnapshot, useTurnaround } from '../turnaround/turnaroundStore';
+import { SavedTurnaroundsPanel } from '../turnaround/SavedTurnaroundsPanel';
+import { TurnaroundGeneratePanel } from '../turnaround/TurnaroundGeneratePanel';
+import { turnaroundAutomationSnapshot } from '../turnaround/turnaroundAutomation';
+import { turnaroundBaseName, useTurnaround } from '../turnaround/turnaroundStore';
 import '../turnaround/turnaround.css';
 
 const LAYOUT_IDS: readonly SheetLayoutId[] = ['8x1', '4x2'];
@@ -33,7 +36,7 @@ export function TurnaroundPage() {
   const ready = status === 'ready' && turnaround !== null;
   const spec = SHEET_LAYOUTS[layout];
 
-  useEffect(() => registerAutomation('turnaround', turnaroundSnapshot), []);
+  useEffect(() => registerAutomation('turnaround', turnaroundAutomationSnapshot), []);
 
   useEffect(() => {
     if (useTurnaround.getState().status === 'idle') void useTurnaround.getState().loadSample();
@@ -73,7 +76,7 @@ export function TurnaroundPage() {
         crumb
         kicker="EXPERIMENT 05 · EIGHT DIRECTIONS"
         heading="Turnaround"
-        lead="Walk around a character one compass step at a time, then export the eight views as one game-ready sheet in the same order."
+        lead="Walk around a character one compass step at a time, generate eight views of your own reference, and export them as one game-ready sheet in the same order."
       />
 
       <div className="st-turn-workspace">
@@ -85,7 +88,9 @@ export function TurnaroundPage() {
             <span>
               CELL <strong>{turnaround ? `${turnaround.cell.w}×${turnaround.cell.h}` : '—'}</strong>
             </span>
-            <span className="st-turn-sample-chip">{turnaround ? 'BUNDLED SAMPLE · NO KEY' : ''}</span>
+            <span className={`st-turn-sample-chip${turnaround?.source.kind === 'generated' ? ' generated' : ''}`} data-testid="turnaround-source-kind">
+              {turnaround ? (turnaround.source.kind === 'sample' ? 'BUNDLED SAMPLE · NO KEY' : 'GENERATED · SAVED PROJECT') : ''}
+            </span>
           </div>
 
           <div
@@ -124,7 +129,7 @@ export function TurnaroundPage() {
             >
               ›
             </button>
-            {status === 'loading' && <div className="st-turn-overlay st-mono">SLICING THE SAMPLE TURNAROUND…</div>}
+            {status === 'loading' && <div className="st-turn-overlay st-mono">SLICING THE TURNAROUND…</div>}
             {status === 'error' && (
               <div className="st-turn-overlay error" role="alert" data-testid="turnaround-error">
                 <p>{error}</p>
@@ -173,6 +178,8 @@ export function TurnaroundPage() {
         </section>
 
         <aside className="st-turn-side">
+          <SavedTurnaroundsPanel />
+
           <section className="st-panel st-pad" aria-label="Compass">
             <div className="st-sec-head">
               <span>FACING</span>
@@ -279,6 +286,8 @@ export function TurnaroundPage() {
           </section>
         </aside>
       </div>
+
+      <TurnaroundGeneratePanel />
     </div>
   );
 }

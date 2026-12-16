@@ -69,6 +69,8 @@ interface TurnaroundState {
   lastExport: TurnaroundExportRecord | null;
   exportCount: number;
   loadSample: () => Promise<void>;
+  /** Puts an already built set (for example a generated one) into the viewer, starting at N. */
+  showSet: (turnaround: TurnaroundSet) => void;
   step: (delta: -1 | 1, kind: TurnaroundInputKind, detail: string) => void;
   select: (index: number, kind: TurnaroundInputKind, detail: string) => void;
   setLayout: (layout: SheetLayoutId) => void;
@@ -76,10 +78,11 @@ interface TurnaroundState {
 }
 
 let client: WorkerClient | null = null;
+let sampleCache: TurnaroundSet | null = null;
 let loadSeq = 0;
 let inputSeq = 0;
 
-function pipeline(): WorkerClient {
+export function turnaroundPipeline(): WorkerClient {
   client ??= createPipelineClient();
   return client;
 }
@@ -99,6 +102,9 @@ function moveTo(state: TurnaroundState, to: number, delta: number, kind: Turnaro
 }
 
 export function turnaroundBaseName(set: TurnaroundSet, layout: SheetLayoutId): string {
+  if (set.source.kind === 'generated') {
+    return safeFileStem(`${set.source.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}-${layout}`);
+  }
   const character = set.source.name.split(' - ')[0] ?? set.source.name;
   return safeFileStem(`${character.toLowerCase().replace(/\s+/g, '-')}-turnaround-${layout}`);
 }
@@ -106,14 +112,14 @@ export function turnaroundBaseName(set: TurnaroundSet, layout: SheetLayoutId): s
 async function verifyDownload(set: TurnaroundSet, file: ExportFile, layout: SheetLayoutId): Promise<TurnaroundExportRecord> {
   const spec = SHEET_LAYOUTS[layout];
   const bytes = file.bytes.slice();
-  const { image } = await pipeline().call('decode', { bytes }, [bytes.buffer]);
+  const { image } = await turnaroundPipeline().call('decode', { bytes }, [bytes.buffer]);
   const width = spec.columns * set.cell.w;
   const height = spec.rows * set.cell.h;
   if (image.width !== width || image.height !== height) {
     throw new Error(`The exported sheet is ${image.width}x${image.height}, but a ${layout} sheet of ${set.cell.w}x${set.cell.h} cells is ${width}x${height}.`);
   }
   const layoutCells = sheetCells(layout, set.cell);
-  const crops = await pipeline().call('extractFrames', { image, boxes: layoutCells.map(({ x, y, w, h }) => ({ x, y, w, h })) });
+  const crops = await turnaroundPipeline().call('extractFrames', { image, boxes: layoutCells.map(({ x, y, w, h }) => ({ x, y, w, h })) });
   const cells = await Promise.all(
     layoutCells.map(async (cell, index): Promise<TurnaroundExportCell> => {
       const hash = await rgbaHash(crops[index]!);
@@ -151,15 +157,25 @@ export const useTurnaround = create<TurnaroundState>((set, get) => ({
 
   async loadSample() {
     const seq = ++loadSeq;
+    if (sampleCache) {
+      set({ status: 'ready', error: null, turnaround: sampleCache, index: 0, lastExport: null, exportError: null });
+      return;
+    }
     set({ status: 'loading', error: null });
     try {
-      const turnaround = await buildSampleTurnaround({ client: pipeline() });
+      const turnaround = await buildSampleTurnaround({ client: turnaroundPipeline() });
+      sampleCache = turnaround;
       if (seq !== loadSeq) return;
       set({ status: 'ready', error: null, turnaround, index: 0, lastExport: null, exportError: null });
     } catch (error) {
       if (seq !== loadSeq) return;
       set({ status: 'error', error: messageOf(error) });
     }
+  },
+
+  showSet(turnaround) {
+    loadSeq += 1;
+    set({ status: 'ready', error: null, turnaround, index: 0, lastExport: null, exportError: null });
   },
 
   step(delta, kind, detail) {
@@ -209,6 +225,7 @@ export const useTurnaround = create<TurnaroundState>((set, get) => ({
 
 export function resetTurnaround(): void {
   loadSeq += 1;
+  sampleCache = null;
   inputSeq = 0;
   client?.terminate();
   client = null;

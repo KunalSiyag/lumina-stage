@@ -1,26 +1,13 @@
-import { rgbaHash } from '../../shared/image/hash';
-import type { Box, RgbaImage } from '../../shared/image/rgba';
-import { createPipelineClient, type WorkerClient } from '../../shared/pipeline/workers';
+import type { WorkerClient } from '../../shared/pipeline/workers';
+import { createPipelineClient } from '../../shared/pipeline/workers';
 import { loadManifest, sampleUrl, type SampleManifest } from '../samples/manifest';
-import { orderByDirection, type TurnaroundDirection } from './directions';
+import { TurnaroundSheetError, viewsFromSheet, type TurnaroundView } from './turnaroundBuild';
+
+export type { TurnaroundView } from './turnaroundBuild';
 
 export const SAMPLE_TURNAROUND_ID = 'fox-turnaround';
 
-export interface TurnaroundView {
-  direction: TurnaroundDirection;
-  /** Position of the view in the source sheet, left to right. */
-  sheetIndex: number;
-  /** The figure's alpha box in the source sheet. */
-  sourceBox: Box;
-  /** Always exactly the set's cell size, feet on the shared baseline. */
-  image: RgbaImage;
-  /** SHA-256 of the raw RGBA bytes of `image`. */
-  hash: string;
-  /** Visible extent inside the cell. */
-  bounds: Box;
-}
-
-export interface TurnaroundSource {
+export interface SampleTurnaroundSource {
   kind: 'sample';
   sampleId: string;
   name: string;
@@ -28,6 +15,26 @@ export interface TurnaroundSource {
   /** Direction labels in source-sheet order. */
   sheetDirections: string[];
 }
+
+/** The approved image a generated turnaround was drawn from. */
+export interface TurnaroundReferenceInfo {
+  source: 'sample' | 'saved';
+  projectId: string;
+  name: string;
+  hash: string;
+}
+
+export interface GeneratedTurnaroundSource {
+  kind: 'generated';
+  /** The saved project that holds the views. */
+  projectId: string;
+  name: string;
+  sheetDirections: string[];
+  reference: TurnaroundReferenceInfo;
+  createdAt: number;
+}
+
+export type TurnaroundSource = SampleTurnaroundSource | GeneratedTurnaroundSource;
 
 /** Eight views in viewer order (N, NE, E, SE, S, SW, W, NW), all on one cell with a shared bottom-centre pivot. */
 export interface TurnaroundSet {
@@ -58,38 +65,20 @@ async function build(client: WorkerClient, manifest: SampleManifest): Promise<Tu
     throw new Error(`${url} decodes to ${image.width}x${image.height}, but the manifest says ${asset.width}x${asset.height}.`);
   }
 
-  const { result, frames } = await client.call('sliceFrames', { image, options: { requested: asset.frameCount } });
-  if (result.status !== 'match') {
-    throw new Error(`The turnaround sheet has ${result.found} figures, but the manifest lists ${result.requested} views.`);
+  let sheet;
+  try {
+    sheet = await viewsFromSheet(client, image, asset.directions);
+  } catch (error) {
+    if (error instanceof TurnaroundSheetError) {
+      throw new Error(`The turnaround sheet has ${error.found} figures, but the manifest lists ${error.requested} views.`, { cause: error });
+    }
+    throw error;
   }
-
-  // Source scale is kept: the views were drawn at one scale, so only the cell and the baseline are unified.
-  const [aligned] = await client.call(
-    'alignClips',
-    { clips: [frames], options: { anchorHeight: 1, settings: { scaleReference: 'none', horizontal: 'box-center' } } },
-    frames.map((frame) => frame.data.buffer as ArrayBuffer),
-  );
-  const alignedFrames = aligned!.frames;
-  alignedFrames.forEach((frame, index) => {
-    if (frame.empty || !frame.outputBounds) throw new Error(`Turnaround view ${index + 1} has no visible pixels.`);
-  });
-
-  const ordered = orderByDirection(alignedFrames, asset.directions);
-  const views = await Promise.all(
-    ordered.map(async ({ direction, sheetIndex, item }): Promise<TurnaroundView> => ({
-      direction,
-      sheetIndex,
-      sourceBox: result.boxes[sheetIndex]!,
-      image: item.image,
-      hash: await rgbaHash(item.image),
-      bounds: item.outputBounds!,
-    })),
-  );
 
   return {
     source: { kind: 'sample', sampleId: asset.id, name: asset.name, file: asset.file, sheetDirections: [...asset.directions] },
-    cell: { ...aligned!.cell },
-    views,
+    cell: sheet.cell,
+    views: sheet.views,
   };
 }
 

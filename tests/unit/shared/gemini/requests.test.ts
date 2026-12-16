@@ -4,8 +4,10 @@ import {
   buildNormalMapRequest,
   buildRepairRequest,
   buildStripRequest,
+  buildTurnaroundRequest,
   imageInputFromDataUrl,
   stripAspectRatio,
+  TURNAROUND_VIEW_ORDER,
 } from '../../../../src/shared/gemini/requests';
 import { MASK_INPUT, PNG_INPUT } from './helpers';
 
@@ -204,4 +206,43 @@ describe('imageInputFromDataUrl', () => {
       expect(() => imageInputFromDataUrl(value)).toThrow(TypeError);
     },
   );
+});
+
+describe('buildTurnaroundRequest', () => {
+  it('asks for eight views in one 2K 8:1 transparent row with the reference and the layout guide', () => {
+    const request = buildTurnaroundRequest({ reference: PNG_INPUT, layoutGuide: MASK_INPUT });
+    expect(request).toMatchObject({ operation: 'turnaround', imageSize: '2K', referenceCount: 2 });
+    expect(request.body).toMatchObject({
+      model: 'gemini-nano-banana-3',
+      store: false,
+      generation_config: { thinking_level: 'high' },
+      response_format: { type: 'image', background: 'transparent', mime_type: 'image/png', aspect_ratio: '8:1', image_size: '2K' },
+    });
+    const images = request.body.input.filter((entry) => entry.type === 'image');
+    expect(images.map((entry) => entry.type === 'image' && entry.data)).toEqual([PNG_INPUT.data, MASK_INPUT.data]);
+    expect(images.every((entry) => entry.type === 'image' && entry.annotations === undefined)).toBe(true);
+    expect(request.body.input[0]?.type).toBe('text');
+  });
+
+  it('names exactly eight compass views left to right in viewer order', () => {
+    const text = textOf(buildTurnaroundRequest({ reference: PNG_INPUT, layoutGuide: MASK_INPUT }));
+    expect(TURNAROUND_VIEW_ORDER).toEqual(['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']);
+    expect(text).toMatch(/exactly 8/i);
+    const positions = TURNAROUND_VIEW_ORDER.map((label, index) => text.indexOf(`${index + 1}. ${label} `));
+    expect(positions.every((position) => position >= 0)).toBe(true);
+    expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+    expect(text).toMatch(/layout guide only/i);
+    expect(text).not.toMatch(BACKDROP_WORDS);
+  });
+
+  it('keeps optional character notes first and refuses a direction list that is not the eight compass points', () => {
+    const text = textOf(buildTurnaroundRequest({ reference: PNG_INPUT, layoutGuide: MASK_INPUT, prompt: '  Keep the red scarf  ' }));
+    expect(text.startsWith('Keep the red scarf\n')).toBe(true);
+    const reordered = ['S', 'SE', 'E', 'NE', 'N', 'NW', 'W', 'SW'];
+    expect(textOf(buildTurnaroundRequest({ reference: PNG_INPUT, layoutGuide: MASK_INPUT, directions: reordered }))).toContain('1. S ');
+    expect(() => buildTurnaroundRequest({ reference: PNG_INPUT, layoutGuide: MASK_INPUT, directions: ['N', 'E', 'S', 'W'] })).toThrow(RangeError);
+    expect(() =>
+      buildTurnaroundRequest({ reference: PNG_INPUT, layoutGuide: MASK_INPUT, directions: ['N', 'N', 'E', 'SE', 'S', 'SW', 'W', 'NW'] }),
+    ).toThrow(RangeError);
+  });
 });

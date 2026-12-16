@@ -238,3 +238,73 @@ export function buildNormalMapRequest({
   });
   return assemble('normal', body, imageSize);
 }
+
+/** Viewer and sheet order of a turnaround, clockwise from the back view as seen from above. */
+export const TURNAROUND_VIEW_ORDER = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
+
+export type TurnaroundViewLabel = (typeof TURNAROUND_VIEW_ORDER)[number];
+
+/** What each compass label means on screen: S faces the camera, N faces away, E faces screen-right. */
+export const TURNAROUND_VIEW_DESCRIPTIONS: Record<TurnaroundViewLabel, string> = {
+  N: 'back view, facing straight away from the viewer',
+  NE: 'three-quarter back view, turned towards screen-right',
+  E: 'side profile facing screen-right',
+  SE: 'three-quarter front view, turned towards screen-right',
+  S: 'front view, facing the viewer',
+  SW: 'three-quarter front view, turned towards screen-left',
+  W: 'side profile facing screen-left',
+  NW: 'three-quarter back view, turned towards screen-left',
+};
+
+export const TURNAROUND_VIEW_COUNT = TURNAROUND_VIEW_ORDER.length;
+
+function isViewLabel(label: string): label is TurnaroundViewLabel {
+  return (TURNAROUND_VIEW_ORDER as readonly string[]).includes(label);
+}
+
+export interface TurnaroundRequestOptions {
+  /** The approved character image every view must match. */
+  reference: ImageInput;
+  /** Eight equal cells with one ground line, drawn in the 8:1 output shape. */
+  layoutGuide: ImageInput;
+  /** Left-to-right order of the views on the returned sheet; each compass point exactly once. */
+  directions?: readonly string[];
+  /** Optional notes about the character. */
+  prompt?: string;
+}
+
+/**
+ * One 2K row of eight full-body views (the same 8:1 sheet a strip uses), with the approved reference as
+ * identity and the layout guide for placement. The prompt names every view by its compass label so the
+ * returned figures can be labelled by position.
+ */
+export function buildTurnaroundRequest({
+  reference,
+  layoutGuide,
+  directions = TURNAROUND_VIEW_ORDER,
+  prompt = '',
+}: TurnaroundRequestOptions): GeminiRequest {
+  const unknown = directions.filter((label) => !isViewLabel(label));
+  if (directions.length !== TURNAROUND_VIEW_COUNT || unknown.length > 0 || new Set(directions).size !== TURNAROUND_VIEW_COUNT) {
+    throw new RangeError(`A turnaround names each of the ${TURNAROUND_VIEW_COUNT} compass views once, got ${directions.join(', ') || 'none'}.`);
+  }
+  const views = (directions as readonly TurnaroundViewLabel[]).map(
+    (label, index) => `${index + 1}. ${label} - ${TURNAROUND_VIEW_DESCRIPTIONS[label]}.`,
+  );
+  const lines = [
+    ...(prompt.trim() === '' ? [] : [prompt.trim()]),
+    'Image 1 is the approved character reference: keep the exact same design, proportions, palette and outline style in every view.',
+    'Image 2 is a layout guide only: its equal cells and ground line show where each view goes. Do not draw the guide, its cell borders or its ground line.',
+    `Draw a character turnaround: exactly ${TURNAROUND_VIEW_COUNT} full-body views of this character in one horizontal row, one view per cell, left to right in this order:`,
+    ...views,
+    'Use the same relaxed standing pose, the same scale and the same ground line in every view. Keep the whole figure inside its cell with margin, never let two views touch or overlap, and add no text, labels or arrows.',
+  ];
+  const body = buildBody({
+    input: [textItem(lines.join('\n')), imageItem(reference), imageItem(layoutGuide)],
+    imageSize: '2K',
+    thinkingLevel: 'high',
+    aspectRatio: '8:1',
+    background: 'transparent',
+  });
+  return assemble('turnaround', body, '2K');
+}

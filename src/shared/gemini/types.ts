@@ -11,7 +11,7 @@ export type InputMimeType = 'image/png' | 'image/jpeg' | 'image/webp';
 export type ReferenceType = 'base_image' | 'mask';
 
 /** What a call is for; recorded in the ledger. */
-export type GeminiOperation = 'anchor' | 'strip' | 'repair' | 'normal';
+export type GeminiOperation = 'anchor' | 'strip' | 'repair' | 'normal' | 'turnaround';
 
 export interface ImageInput {
   mimeType: InputMimeType;
