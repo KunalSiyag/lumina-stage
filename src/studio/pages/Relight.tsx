@@ -130,14 +130,14 @@ export function RelightPage() {
           if (!response.ok) throw new Error(`The sample normal map answered HTTP ${response.status}.`);
           const decoded = await client.call('decode', { bytes: new Uint8Array(await response.arrayBuffer()) });
           raw = decoded.image;
-          rawNormals.current.set(rawKey, raw);
+          if (normalOperation.current === operation) rawNormals.current.set(rawKey, raw);
         }
         if (!raw) {
           throw new Error('Import an NB3-painted normal map for this sprite, or choose Local inflation.');
         }
         result = await convertPaintedNormal(client, raw, selectedOption.image, flipGreen);
       }
-      normalCache.current.set(key, result);
+      if (normalOperation.current === operation) normalCache.current.set(key, result);
       return result;
     };
 
@@ -190,6 +190,14 @@ export function RelightPage() {
       const decoded = await pipelineClient().call('decode', { bytes }, [bytes.buffer]);
       if (normalOperation.current !== operation) return;
       rawNormals.current.set(`${project.id}:${sprite.key}`, decoded.image);
+      for (const flip of [false, true]) {
+        normalCache.current.delete(normalCacheKey({
+          projectId: project.id,
+          spriteId: sprite.key,
+          source: 'painted',
+          flipGreen: flip,
+        }));
+      }
       useRelight.getState().setNormalSource('painted');
       setRawRevision((value) => value + 1);
     } catch (error) {
