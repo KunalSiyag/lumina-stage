@@ -1,6 +1,9 @@
 import type { Box, RgbaImage } from '../../image/rgba';
+import type { TilesetLayout, TilesetManifest } from '../../export/tileset-manifest';
 import type { AlignOptions, AlignResult, AlignedFrame, AlignSettings, CellSize } from '../align';
 import type { AlphaStats } from '../alpha';
+import type { ComposeTilesOptions } from '../autotile';
+import type { SeamReport } from '../seam';
 import type { LayoutGuide } from '../guide';
 import type { ConvertNormalOptions, InflateNormalOptions } from '../normals';
 import type { BinaryMaskInspection, LocalCellEditOp } from '../repair';
@@ -54,6 +57,13 @@ export interface WorkerOps {
   flipNormalGreen: {
     payload: { normalMap: RgbaImage };
     result: { image: RgbaImage; hash: string };
+  };
+  /** Wrap-seam report of one opaque material, the horizontal and vertical axes judged independently. */
+  seamCheck: { payload: { image: RgbaImage }; result: SeamReport };
+  /** Composes the 16-tile corner or 47-tile blob autotile sheet and its manifest from a seamless material. */
+  composeTiles: {
+    payload: { material: RgbaImage; layout: TilesetLayout; options: ComposeTilesOptions };
+    result: { sheet: RgbaImage; manifest: TilesetManifest };
   };
 }
 

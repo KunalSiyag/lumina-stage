@@ -6,6 +6,7 @@ export { canvasTextureTres, GODOT_BUNDLE_README, godotSpriteBundle, litSpriteFra
 export { BLOB_MASKS, CORNER_MASKS, type TilesetLayout, type TilesetManifest, type TilesetManifestTile, type TilesetTerrainColor } from './tileset-manifest';
 export { encodePng } from './png';
 export { buildSheet, encodeSheet, layoutSheet, DEFAULT_COLUMNS, type SheetClip, type SheetFrame, type SheetLayout, type SheetOptions } from './sheet';
+export { tiledTsj, type TiledTsjOptions } from './tiled';
 export { texturePackerJson, type AtlasOptions } from './tpjson';
 export { ExportError, type ExportClip } from './types';
 export { zipClipFrames, zipEntries, type ZipEntry } from './zip';

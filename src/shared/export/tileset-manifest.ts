@@ -18,6 +18,9 @@ export interface TilesetManifest {
   tiles: TilesetManifestTile[];
 }
 
+/** Neighbour weights of the 8-position mask: N=1, NE=2, E=4, SE=8, S=16, SW=32, W=64, NW=128. */
+export const NEIGHBOUR_WEIGHTS = { N: 1, NE: 2, E: 4, SE: 8, S: 16, SW: 32, W: 64, NW: 128 } as const;
+
 export const CORNER_MASKS = [
   0, 2, 8, 10,
   32, 34, 40, 42,

@@ -4,6 +4,8 @@ import { rgbaHash } from '../../image/hash';
 import { cropImage, type RgbaImage } from '../../image/rgba';
 import { alignClips, alignSingleFrame } from '../align';
 import { alphaBounds, alphaStats } from '../alpha';
+import { composeTileset } from '../autotile';
+import { measureSeams } from '../seam';
 import { drawLayoutGuide } from '../guide';
 import { convertNanoBananaNormal, flipNormalGreen, inflateNormalMap } from '../normals';
 import { applyCellPatch, applyLocalCellEdit, buildCellMask, inspectBinaryMask } from '../repair';
@@ -93,6 +95,16 @@ async function run(request: WorkerRequest): Promise<{ result: unknown; transfer:
     case 'flipNormalGreen': {
       const image = flipNormalGreen(request.payload.normalMap);
       return { result: { image, hash: await rgbaHash(image) }, transfer: buffersOf([image]) };
+    }
+    case 'seamCheck':
+      return { result: measureSeams(request.payload.image), transfer: [] };
+    case 'composeTiles': {
+      const { material, layout, options } = request.payload;
+      const composed = composeTileset(material, layout, options);
+      return {
+        result: { sheet: composed.sheet, manifest: composed.manifest },
+        transfer: buffersOf([composed.sheet]),
+      };
     }
     default:
       throw new TypeError(`Unknown pipeline operation "${String((request as { op?: unknown }).op)}".`);
