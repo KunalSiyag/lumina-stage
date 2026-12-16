@@ -4,13 +4,15 @@ import type { RgbaImage } from '../../../../src/shared/image/rgba';
 import { alignClips } from '../../../../src/shared/pipeline/align';
 import { alphaStats } from '../../../../src/shared/pipeline/alpha';
 import { decodeDepthMap, splitDepthBands, type DepthBandsResult, type DepthMap } from '../../../../src/shared/pipeline/depth';
+import { cutout, type CutoutResult } from '../../../../src/shared/pipeline/chroma';
+import { buildCycle, buildPhotoCycles, type CycleResult, type PhotoCyclesResult } from '../../../../src/shared/pipeline/cycles';
 import { convertNanoBananaNormal, flipNormalGreen, inflateNormalMap } from '../../../../src/shared/pipeline/normals';
 import { sliceFrames, sliceStrip } from '../../../../src/shared/pipeline/slice';
 import { buildAsymmetricSprite } from '../../../fixtures/normals/builders';
 import { handleRequest } from '../../../../src/shared/pipeline/workers/handlers';
 import type { WorkerRequest, WorkerResponse } from '../../../../src/shared/pipeline/workers/protocol';
 import { createWorkerClient, type WorkerLike } from '../../../../src/shared/pipeline/workers/client';
-import { blank, fillRect, pngBytes } from '../../../fixtures/synthetic';
+import { blank, fillRect, pngBytes, setPixel } from '../../../fixtures/synthetic';
 
 const INK = [200, 60, 40, 255] as const;
 
@@ -19,6 +21,15 @@ function strip(): RgbaImage {
   fillRect(image, 10, 10, 30, 40, INK);
   fillRect(image, 80, 6, 40, 44, INK);
   fillRect(image, 150, 12, 30, 38, INK);
+  return image;
+}
+
+/** An opaque photo: painted key background, subject block and an antialiated left edge (chroma path). */
+function photoSubject(): RgbaImage {
+  const image = blank(40, 30);
+  fillRect(image, 0, 0, 40, 30, [8, 162, 24, 255]);
+  fillRect(image, 10, 8, 20, 14, [200, 60, 40, 255]);
+  for (let y = 8; y <= 21; y += 1) setPixel(image, 10, y, [104, 111, 32, 255]);
   return image;
 }
 
@@ -220,6 +231,50 @@ describe('worker message handlers (the pure core of every worker)', () => {
     expect(bad.transfer).toEqual([]);
   });
 
+  it('cutout, buildCycle and buildPhotoCycles match the direct calls and move their buffers', async () => {
+    const image = photoSubject();
+    const directCut = cutout(image);
+
+    const cut = await handleRequest({ id: 40, op: 'cutout', payload: { image } });
+    expect(cut.response.ok).toBe(true);
+    if (!cut.response.ok) return;
+    const gotCut = cut.response.result as CutoutResult;
+    expect(gotCut).toMatchObject({
+      path: directCut.path,
+      key: directCut.key,
+      removed: directCut.removed,
+      unmixedEdges: directCut.unmixedEdges,
+    });
+    expect([...gotCut.image.data]).toEqual([...directCut.image.data]);
+    expect(cut.transfer).toEqual([gotCut.image.data.buffer]);
+
+    const directWalk = buildCycle(directCut.image, 'walk');
+    const cyc = await handleRequest({ id: 41, op: 'buildCycle', payload: { image: gotCut.image, kind: 'walk' } });
+    expect(cyc.response.ok).toBe(true);
+    if (!cyc.response.ok) return;
+    const gotCyc = cyc.response.result as CycleResult;
+    expect(gotCyc.frameCount).toBe(8);
+    expect(gotCyc.cell).toEqual(directWalk.cell);
+    expect(gotCyc.frames.map((f) => [...f.data])).toEqual(directWalk.frames.map((f) => [...f.data]));
+    expect(cyc.transfer).toEqual(gotCyc.frames.map((f) => f.data.buffer));
+
+    const directBoth = buildPhotoCycles(directCut.image);
+    const both = await handleRequest({ id: 42, op: 'buildPhotoCycles', payload: { image: gotCut.image } });
+    expect(both.response.ok).toBe(true);
+    if (!both.response.ok) return;
+    const gotBoth = both.response.result as PhotoCyclesResult;
+    expect(gotBoth.idle.frameCount).toBe(6);
+    expect(gotBoth.walk.frameCount).toBe(8);
+    expect(gotBoth.idle.cell).toEqual(directBoth.idle.cell);
+    expect(gotBoth.idle.frames.map((f) => [...f.data])).toEqual(directBoth.idle.frames.map((f) => [...f.data]));
+    expect(gotBoth.walk.frames.map((f) => [...f.data])).toEqual(directBoth.walk.frames.map((f) => [...f.data]));
+    expect(both.transfer).toEqual([...gotBoth.idle.frames, ...gotBoth.walk.frames].map((f) => f.data.buffer));
+
+    const bad = await handleRequest({ id: 43, op: 'buildCycle', payload: { image: blank(8, 8), kind: 'idle' } });
+    expect(bad.response).toMatchObject({ id: 43, ok: false, error: { name: 'RangeError' } });
+    expect(bad.transfer).toEqual([]);
+  });
+
   it('turns a thrown error into a failed response instead of throwing', async () => {
     const bad = await handleRequest({ id: 6, op: 'extractFrames', payload: { image: strip(), boxes: [{ x: 190, y: 0, w: 50, h: 5 }] } });
     expect(bad.response).toMatchObject({ id: 6, ok: false, error: { name: 'RangeError' } });
@@ -368,6 +423,27 @@ describe('worker client', () => {
     const direct = splitDepthBands(color, directMap, { bands: 2, feather: 2 });
     expect(result.layers.map((l) => [...l.image.data])).toEqual(direct.layers.map((l) => [...l.image.data]));
     expect(result.layers.map((l) => l.coverage)).toEqual([0.5, 0.5]);
+    client.terminate();
+  });
+
+  it('runs cutout and buildPhotoCycles across structured clones with buffer transfer', async () => {
+    const client = createWorkerClient(() => new CloningWorker());
+    const source = photoSubject();
+    const sourceCopy: RgbaImage = { width: source.width, height: source.height, data: new Uint8ClampedArray(source.data) };
+
+    const cut = await client.call('cutout', { image: sourceCopy }, [sourceCopy.data.buffer as ArrayBuffer]);
+    expect(sourceCopy.data.byteLength).toBe(0);
+    const direct = cutout(source);
+    expect(cut.path).toBe('chroma');
+    expect(cut.key).toEqual([8, 162, 24]);
+    expect(Buffer.from(cut.image.data).equals(Buffer.from(direct.image.data))).toBe(true);
+
+    const cycles = await client.call('buildPhotoCycles', { image: cut.image }, [cut.image.data.buffer as ArrayBuffer]);
+    expect(cut.image.data.byteLength).toBe(0);
+    const directCycles = buildPhotoCycles(direct.image);
+    expect(cycles.idle.frames.map((f) => [...f.data])).toEqual(directCycles.idle.frames.map((f) => [...f.data]));
+    expect(cycles.walk.frames.map((f) => [...f.data])).toEqual(directCycles.walk.frames.map((f) => [...f.data]));
+    expect(cycles.idle.frames.every((f) => f.width === cycles.cell.w && f.height === cycles.cell.h)).toBe(true);
     client.terminate();
   });
 

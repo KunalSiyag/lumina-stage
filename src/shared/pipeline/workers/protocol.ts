@@ -9,6 +9,8 @@ import type { ConvertNormalOptions, InflateNormalOptions } from '../normals';
 import type { BinaryMaskInspection, LocalCellEditOp } from '../repair';
 import type { SliceOptions, SliceResult } from '../slice';
 import type { DepthBandOptions, DepthBandsResult, DepthMap, DepthMode } from '../depth';
+import type { ChromaKeyOptions, CutoutResult } from '../chroma';
+import type { CycleKind, CycleOptions, CycleResult, PhotoCyclesResult } from '../cycles';
 
 /** Every operation the pipeline worker offers, with the payload it takes and the value it resolves to. */
 export interface WorkerOps {
@@ -75,6 +77,22 @@ export interface WorkerOps {
   splitDepthBands: {
     payload: { color: RgbaImage; depth: DepthMap; options?: DepthBandOptions };
     result: DepthBandsResult;
+  };
+  /**
+   * Alpha-first cutout of a photo: keeps usable source alpha (clearing only the under-threshold
+   * pixels) and falls back to border-keyed chroma removal with un-mixed edges on opaque sources.
+   * Options are `ChromaKeyOptions` on purpose: functions cannot cross a worker message.
+   */
+  cutout: { payload: { image: RgbaImage; options?: ChromaKeyOptions }; result: CutoutResult };
+  /** One locally built photo cycle (6-frame idle bob or 8-frame walk) on its own cell. */
+  buildCycle: {
+    payload: { image: RgbaImage; kind: CycleKind; options?: CycleOptions };
+    result: CycleResult;
+  };
+  /** Both photo cycles from one cutout on a single shared cell and pivot, ready for one sheet. */
+  buildPhotoCycles: {
+    payload: { image: RgbaImage; options?: CycleOptions };
+    result: PhotoCyclesResult;
   };
 }
 

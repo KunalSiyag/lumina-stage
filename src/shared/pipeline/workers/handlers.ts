@@ -11,6 +11,8 @@ import { convertNanoBananaNormal, flipNormalGreen, inflateNormalMap } from '../n
 import { applyCellPatch, applyLocalCellEdit, buildCellMask, inspectBinaryMask } from '../repair';
 import { extractFrames, sliceFrames, sliceStrip } from '../slice';
 import { decodeDepthMap, splitDepthBands } from '../depth';
+import { cutout } from '../chroma';
+import { buildCycle, buildPhotoCycles } from '../cycles';
 import { toErrorPayload, type WorkerRequest, type WorkerResponse } from './protocol';
 
 export interface HandledRequest {
@@ -119,6 +121,21 @@ async function run(request: WorkerRequest): Promise<{ result: unknown; transfer:
         result,
         transfer: result.layers.map((layer) => layer.image.data.buffer as ArrayBuffer),
       };
+    }
+    case 'cutout': {
+      const { image, options } = request.payload;
+      const result = cutout(image, options);
+      return { result, transfer: [result.image.data.buffer as ArrayBuffer] };
+    }
+    case 'buildCycle': {
+      const { image, kind, options } = request.payload;
+      const result = buildCycle(image, kind, options);
+      return { result, transfer: buffersOf(result.frames) };
+    }
+    case 'buildPhotoCycles': {
+      const { image, options } = request.payload;
+      const result = buildPhotoCycles(image, options);
+      return { result, transfer: buffersOf([...result.idle.frames, ...result.walk.frames]) };
     }
     default:
       throw new TypeError(`Unknown pipeline operation "${String((request as { op?: unknown }).op)}".`);
