@@ -5,6 +5,7 @@ import { currentRoute } from './router';
 import { spriteProjectSnapshot } from './samples/sampleProjectStore';
 import { samplesSnapshot } from './samples/samplesStore';
 import { keySnapshot } from './state/keyStore';
+import { pixelSnapshot } from './sprite/pixelSnapshot';
 import { projectSnapshot, spriteSnapshot } from './sprite/snapshots';
 import { getGeminiState } from '../shared/gemini';
 import { listLedger } from '../shared/store';
@@ -18,6 +19,7 @@ export function registerShellAutomation(): void {
   registerAutomation('library', librarySnapshot);
   registerAutomation('project', projectSnapshot);
   registerAutomation('sprite', spriteSnapshot);
+  registerAutomation('pixel', pixelSnapshot);
   registerReader('ledger', (projectId?: string) => listLedger(projectId === undefined ? {} : { projectId }));
   registerReader('projects', readProjects);
   registerReader('assetHashes', (projectId: string) => readAssetHashes(projectId));

@@ -10,6 +10,7 @@ import { useEditorFlow } from '../../../src/studio/sprite/editorFlow';
 import { resetExportClient } from '../../../src/studio/sprite/exportClient';
 import { useExportFlow } from '../../../src/studio/sprite/exportFlow';
 import { useLedgerStore } from '../../../src/studio/sprite/ledgerStore';
+import { usePixelFlow } from '../../../src/studio/sprite/pixelFlow';
 import { usePreviewFlow } from '../../../src/studio/sprite/previewFlow';
 import { DEFAULT_REPAIR_PROMPT, useRepairFlow } from '../../../src/studio/sprite/repairFlow';
 import { useRepairHistory } from '../../../src/studio/sprite/repairHistory';
@@ -63,6 +64,7 @@ export function resetStudio(): void {
     generation: idleGeneration(),
   });
   useRepairHistory.getState().reset();
+  usePixelFlow.getState().reset();
   useExportFlow.getState().reset();
   resetExportClient();
   useLedgerStore.getState().reset();

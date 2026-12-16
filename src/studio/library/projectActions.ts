@@ -17,6 +17,7 @@ import { useEditorFlow } from '../sprite/editorFlow';
 import { useExportFlow } from '../sprite/exportFlow';
 import { messageOf } from '../sprite/failure';
 import { useLedgerStore } from '../sprite/ledgerStore';
+import { usePixelFlow } from '../sprite/pixelFlow';
 import { usePreviewFlow } from '../sprite/previewFlow';
 import { useRepairFlow } from '../sprite/repairFlow';
 import { useRepairHistory } from '../sprite/repairHistory';
@@ -139,6 +140,7 @@ function resetStepFlows(): void {
   usePreviewFlow.getState().reset();
   useRepairFlow.getState().reset();
   useRepairHistory.getState().reset();
+  usePixelFlow.getState().reset();
   useExportFlow.getState().reset();
 }
 

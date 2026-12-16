@@ -68,19 +68,20 @@ afterEach(() => {
 });
 
 describe('sprite wizard shell', () => {
-  it('opens on the anchor step with the six steps, a project id and an empty preview', async () => {
+  it('opens on the anchor step with the seven steps, a project id and an empty preview', async () => {
     stubFetch();
     render(<App />);
     expect(await screen.findByTestId('page-sprites')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Sprite Generator');
     const steps = within(screen.getByTestId('wizard-steps'));
-    expect(steps.getAllByRole('listitem')).toHaveLength(6);
+    expect(steps.getAllByRole('listitem')).toHaveLength(7);
     expect(screen.getByTestId('wizard-step-anchor')).toHaveAttribute('data-state', 'current');
     expect(within(screen.getByTestId('wizard-step-anchor')).getByRole('button')).toHaveAttribute('aria-current', 'step');
     expect(screen.getByTestId('wizard-step-strips')).toHaveAttribute('data-state', 'available');
     expect(screen.getByTestId('wizard-step-slice')).toHaveAttribute('data-state', 'available');
     expect(screen.getByTestId('wizard-step-preview')).toHaveAttribute('data-state', 'available');
     expect(screen.getByTestId('wizard-step-repair')).toHaveAttribute('data-state', 'available');
+    expect(screen.getByTestId('wizard-step-pixel')).toHaveAttribute('data-state', 'available');
     expect(screen.getByTestId('wizard-step-export')).toHaveAttribute('data-state', 'available');
     expect(screen.getByTestId('anchor-preview')).toHaveAttribute('data-kind', 'empty');
     expect(screen.getByTestId('sprite-project-id')).toHaveTextContent(useSprite.getState().projectId);

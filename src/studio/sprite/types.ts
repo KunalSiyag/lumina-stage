@@ -80,7 +80,7 @@ export interface EditorClip extends Clip {
   baselineY?: number;
 }
 
-export type WizardStepId = 'anchor' | 'strips' | 'slice' | 'preview' | 'repair' | 'export';
+export type WizardStepId = 'anchor' | 'strips' | 'slice' | 'preview' | 'repair' | 'pixel' | 'export';
 
 export interface SpriteProjectState {
   projectId: string;
