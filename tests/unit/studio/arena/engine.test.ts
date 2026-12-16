@@ -184,3 +184,57 @@ describe('ArenaEngine', () => {
     expect(engine.snapshot().player).toMatchObject({ vx: 0, state: 'idle' });
   });
 });
+
+describe('ArenaEngine world and camera', () => {
+  it('keeps the camera still until the follow threshold, then follows the player both ways', () => {
+    const engine = new ArenaEngine();
+    engine.setCharacter(buildArenaCharacter(FOX));
+    let snap = engine.snapshot();
+    expect(snap.camera).toMatchObject({ x: 0, y: 0 });
+    engine.keyDown({ key: 'ArrowRight', code: 'ArrowRight' });
+    let now = play(engine, 0, 300);
+    expect(engine.snapshot().camera.x).toBe(0);
+    now = play(engine, now, 2700);
+    snap = engine.snapshot();
+    expect(snap.camera.x).toBeGreaterThan(400);
+    expect(snap.player.screen.x).toBeCloseTo(snap.player.x - snap.camera.x, 6);
+    expect(snap.player.screen.x).toBeLessThanOrEqual(snap.camera.follow.right + 1e-6);
+    expect(snap.player.bounds?.visible).toBe(true);
+    engine.keyUp({ key: 'ArrowRight', code: 'ArrowRight' });
+    now = play(engine, now, 200);
+    const stopped = engine.snapshot();
+    now = play(engine, now, 500);
+    expect(engine.snapshot().player.x).toBe(stopped.player.x);
+    expect(engine.snapshot().camera.x).toBe(stopped.camera.x);
+
+    engine.keyDown({ key: 'ArrowLeft', code: 'ArrowLeft' });
+    play(engine, now, 1500);
+    engine.keyUp({ key: 'ArrowLeft', code: 'ArrowLeft' });
+    snap = engine.snapshot();
+    expect(snap.camera.x).toBeLessThan(stopped.camera.x);
+    expect(snap.player.screen.x).toBeGreaterThanOrEqual(snap.camera.follow.left - 1e-6);
+    expect(snap.trace.at(-1)).toMatchObject({ cameraX: snap.camera.x });
+  });
+
+  it('moves to a level section start, re-centres the camera and reports the support underfoot', () => {
+    const engine = new ArenaEngine();
+    engine.setCharacter(buildArenaCharacter(FOX));
+    expect(engine.snapshot().player).toMatchObject({ section: 'flat-ground', support: 'ground' });
+    engine.goToSection('raised-platform');
+    const snap = engine.snapshot();
+    const section = snap.world.sections.find((candidate) => candidate.id === 'raised-platform')!;
+    expect(snap.player).toMatchObject({ x: section.spawnX, footY: snap.world.groundY, grounded: true, section: 'raised-platform' });
+    expect(snap.player.screen.x).toBeCloseTo(480, 6);
+    expect(engine.goToSection('nowhere')).toBe(false);
+
+    const raised = snap.world.platforms.find((platform) => platform.id === 'raised-platform')!;
+    engine.keyDown({ key: 'ArrowRight', code: 'ArrowRight' });
+    let now = play(engine, 0, ((raised.x - 60 - section.spawnX) / ARENA_PHYSICS.runSpeed) * 1000);
+    engine.keyDown({ key: ' ', code: 'Space' });
+    engine.keyUp({ key: ' ', code: 'Space' });
+    now = play(engine, now, 900);
+    engine.keyUp({ key: 'ArrowRight', code: 'ArrowRight' });
+    play(engine, now, 600);
+    expect(engine.snapshot().player).toMatchObject({ grounded: true, footY: raised.y, support: 'raised-platform', state: 'idle' });
+  });
+});

@@ -14,12 +14,12 @@ import type { WorkerClient } from '../../shared/pipeline/workers';
 import { asGeminiError, failureFrom, localFailure, messageOf } from '../sprite/failure';
 import { useLedgerStore } from '../sprite/ledgerStore';
 import { MAX_ANCHOR_PIXELS, base64FromBytes, bytesFromBase64, pipelineClient } from '../sprite/pipeline';
-import { useRelight, type NormalGenerationTarget } from './relightStore';
+import { useRelight, type NormalGenerationTarget, type RelightSpriteKind } from './relightStore';
 
-export type NormalSpriteKind = 'anchor' | 'strip';
+export type NormalSpriteKind = RelightSpriteKind;
 
-/** Size policy: 1K for a single sprite, 2K for a strip (the strip itself was made at 2K). */
-export const NORMAL_IMAGE_SIZE: Record<NormalSpriteKind, NormalMapImageSize> = { anchor: '1K', strip: '2K' };
+/** Size policy: 1K for a single sprite or frame, 2K for a strip (the strip itself was made at 2K). */
+export const NORMAL_IMAGE_SIZE: Record<NormalSpriteKind, NormalMapImageSize> = { anchor: '1K', strip: '2K', frame: '1K' };
 /** Only the selected source image goes out. */
 export const NORMAL_REFERENCE_COUNT = 1;
 

@@ -183,6 +183,43 @@
   color: var(--amber);
 }
 
+.st-arena-sections {
+  display: grid;
+  gap: 6px;
+}
+
+.st-arena-section {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  scroll-margin-top: calc(var(--topbar-h) + 16px);
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.st-arena-section .st-mono {
+  color: var(--text-dim);
+  font-size: 10px;
+}
+
+.st-arena-section:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.st-arena-section.active {
+  border-color: rgba(34, 211, 238, 0.45);
+  color: #fff;
+}
+
 .st-arena-note {
   margin-top: 10px;
   line-height: 1.55;

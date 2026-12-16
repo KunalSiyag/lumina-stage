@@ -155,6 +155,7 @@ beforeEach(() => {
       ? ({ bytes: new Uint8Array([1]) } as unknown as MockNormalResult)
       : { image: mocks.image, hash: 'normal-hash' });
   mocks.project.strips = [];
+  mocks.project.clips = [];
   mocks.generate.mockReset();
   useRelight.getState().setNormalSource('fallback');
 });
@@ -463,5 +464,78 @@ describe('RelightPage normal-map generation', () => {
     });
     await waitFor(() => expect(relightSnapshot().generation.status).toBe('discarded'));
     expect(relightSnapshot()).toMatchObject({ normalSource: 'fallback', normalHash: 'fallback-hash' });
+  });
+});
+
+describe('RelightPage clip frames', () => {
+  function addClips() {
+    const idle = [filledImage(3, 4, 11), filledImage(3, 4, 12)];
+    const jump = [filledImage(3, 4, 21)];
+    mocks.project.clips = [
+      { id: 'c-idle', name: 'idle', frames: idle, frameHashes: ['idle-0', 'idle-1'], frameAssetIds: ['fa', 'fb'], fps: 8, loop: true },
+      { id: 'c-jump', name: 'jump', frames: jump, frameHashes: ['jump-0'], frameAssetIds: ['fc'], fps: 12, loop: false },
+    ] as unknown as ChosenSpriteProject['clips'];
+    return { idle, jump };
+  }
+
+  it('reports the project clip and frame counts and lists every frame for selection', async () => {
+    addClips();
+    const user = userEvent.setup();
+    render(<RelightPage />);
+    await user.click(screen.getByTestId('choose'));
+    await waitFor(() => expect(relightSnapshot().normalStatus).toBe('ready'));
+    expect(relightSnapshot().project).toMatchObject({
+      id: 'p1',
+      name: 'Test sprite',
+      clipCount: 2,
+      frameCount: 3,
+      clips: [
+        { id: 'c-idle', name: 'idle', frameCount: 2 },
+        { id: 'c-jump', name: 'jump', frameCount: 1 },
+      ],
+    });
+    expect(screen.getByTestId('relight-frames')).toHaveAttribute('data-count', '3');
+    expect(screen.getByTestId('relight-frame-0-1')).toHaveAttribute('data-clip-name', 'idle');
+    expect(screen.getByTestId('relight-frame-1-0')).toHaveAttribute('data-selected', 'false');
+    const values = Array.from((screen.getByTestId('relight-sprite-select') as HTMLSelectElement).options).map((option) => option.value);
+    expect(values).toEqual(['anchor', 'frame:c-idle:0', 'frame:c-idle:1', 'frame:c-jump:0']);
+  });
+
+  it('previews a selected frame with a local normal map when it has no painted one', async () => {
+    const { idle, jump } = addClips();
+    const user = userEvent.setup();
+    render(<RelightPage />);
+    await user.click(screen.getByTestId('choose'));
+    await waitFor(() => expect(relightSnapshot().normalStatus).toBe('ready'));
+    useRelight.getState().setNormalSource('painted');
+    await waitFor(() => expect(relightSnapshot().normalStatus).toBe('error'));
+
+    await user.click(screen.getByTestId('relight-frame-0-1'));
+    await waitFor(() => expect(relightSnapshot().normalStatus).toBe('ready'));
+    expect(relightSnapshot()).toMatchObject({
+      normalSource: 'fallback',
+      sprite: { key: 'frame:c-idle:1', kind: 'frame', clipId: 'c-idle', clipName: 'idle', frameIndex: 1, frameCount: 2, hash: 'idle-1' },
+    });
+    expect(mocks.call).toHaveBeenCalledWith('inflateNormals', expect.objectContaining({ sprite: idle[1] }));
+    await waitFor(() => expect(mocks.scene.setSprite).toHaveBeenLastCalledWith(idle[1], mocks.image));
+    expect(screen.getByTestId('relight-frame-0-1')).toHaveAttribute('data-selected', 'true');
+    expect(screen.getByTestId('relight-selected-label')).toHaveTextContent('idle · frame 2/2');
+
+    await user.selectOptions(screen.getByTestId('relight-sprite-select'), 'frame:c-jump:0');
+    await waitFor(() => expect(mocks.scene.setSprite).toHaveBeenLastCalledWith(jump[0], mocks.image));
+    expect(relightSnapshot().sprite).toMatchObject({ clipName: 'jump', frameIndex: 0, frameCount: 1, hash: 'jump-0' });
+    expect(screen.getByTestId('relight-generate')).toHaveTextContent('$0.0353');
+  });
+});
+
+describe('RelightPage lifecycle', () => {
+  it('forgets the chosen project when the page closes, so the snapshot matches the screen', async () => {
+    const user = userEvent.setup();
+    const view = render(<RelightPage />);
+    await user.click(screen.getByTestId('choose'));
+    await waitFor(() => expect(relightSnapshot().normalStatus).toBe('ready'));
+    useRelight.getState().applyPreset('noir');
+    view.unmount();
+    expect(relightSnapshot()).toMatchObject({ project: null, sprite: null, normalStatus: 'idle', normalHash: null, preset: 'noir' });
   });
 });

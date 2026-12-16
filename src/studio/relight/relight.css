@@ -58,6 +58,89 @@
   font-size: 10px;
 }
 
+.st-relight-selected {
+  color: var(--text);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.st-relight-frames {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.st-relight-frame-row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.st-relight-frame-clip {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.st-relight-frame-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.st-relight-frame {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  width: 58px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-dim);
+  font-size: 9px;
+  cursor: pointer;
+  scroll-margin-top: calc(var(--topbar-h) + 16px);
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.st-relight-frame:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.st-relight-frame.active {
+  border-color: var(--amber-line);
+  background: var(--amber-soft);
+  color: #fff;
+}
+
+.st-relight-frame-thumb {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border-radius: 4px;
+}
+
+.st-relight-frame-thumb canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+}
+
+.st-relight-frame-note {
+  margin: 2px 0 0;
+}
+
 .st-relight-controls {
   display: grid;
   gap: 12px;
@@ -161,7 +244,7 @@
 .st-relight-normal-preview canvas {
   display: block;
   max-width: 100%;
-  max-height: 100%;
+  max-height: 104px;
   width: auto;
   height: auto;
 }

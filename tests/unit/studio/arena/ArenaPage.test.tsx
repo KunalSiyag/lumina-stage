@@ -161,3 +161,23 @@ describe('ArenaPage', () => {
     await waitFor(() => expect(screen.getByTestId('arena-status')).toHaveAttribute('data-status', 'ready'));
   });
 });
+
+describe('ArenaPage level sections', () => {
+  it('lists the marked sections and moves the player to one on click', async () => {
+    const user = userEvent.setup();
+    render(<ArenaPage />);
+    await waitFor(() => expect(screen.getByTestId('arena-status')).toHaveAttribute('data-status', 'ready'));
+    expect(screen.getByTestId('arena-sections')).toHaveAttribute('data-count', '3');
+    expect(screen.getByTestId('arena-section-flat-ground')).toHaveAttribute('data-active', 'true');
+    expect(screen.getByTestId('arena-section-label')).toHaveTextContent('Flat ground');
+
+    await user.click(screen.getByTestId('arena-section-raised-platform'));
+    const snap = studioArena();
+    expect(snap.player).toMatchObject({ section: 'raised-platform', grounded: true, x: 1320 });
+    expect(snap.camera).toMatchObject({ x: 1320 - 480, y: 0 });
+    expect(screen.getByTestId('arena-section-raised-platform')).toHaveAttribute('data-active', 'true');
+    expect(screen.getByTestId('arena-section-label')).toHaveTextContent('Raised platform');
+    expect(screen.getByTestId('arena-camera')).toHaveTextContent('840');
+    expect(document.activeElement).toBe(screen.getByTestId('arena-canvas'));
+  });
+});

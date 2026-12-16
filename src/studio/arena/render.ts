@@ -1,5 +1,5 @@
 import type { PhysicsPlayer } from './physics';
-import type { ArenaWorld } from './world';
+import { ARENA_VIEW, type ArenaWorld } from './world';
 
 export type FrameSource = CanvasImageSource;
 
@@ -33,12 +33,14 @@ const COLORS = {
   label: '#636c7e',
   platform: '#1a2030',
   shadow: 'rgba(0, 0, 0, 0.55)',
+  sectionLine: 'rgba(34, 211, 238, 0.28)',
+  sectionLabel: 'rgba(34, 211, 238, 0.7)',
 };
 
 export function drawArena(context: CanvasRenderingContext2D, scene: ArenaScene): void {
   const { world, camera, player, dpr } = scene;
-  const width = world.width;
-  const height = world.height;
+  const width = ARENA_VIEW.width;
+  const height = ARENA_VIEW.height;
   context.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   const sky = context.createLinearGradient(0, 0, 0, world.groundY);
@@ -83,6 +85,23 @@ export function drawArena(context: CanvasRenderingContext2D, scene: ArenaScene):
     }
   }
   context.stroke();
+
+  // Section boundaries are drawn in world space so the level visibly scrolls past the viewport.
+  context.setLineDash([4, 6]);
+  context.strokeStyle = COLORS.sectionLine;
+  context.fillStyle = COLORS.sectionLabel;
+  for (const section of world.sections) {
+    const sx = Math.round(section.x0 - camera.x) + 0.5;
+    if (sx < -200 || sx > width) continue;
+    if (section.x0 > 0) {
+      context.beginPath();
+      context.moveTo(sx, 34);
+      context.lineTo(sx, groundTop);
+      context.stroke();
+    }
+    context.fillText(`▸ ${section.label.toUpperCase()}`, sx + 6, 36);
+  }
+  context.setLineDash([]);
 
   for (const platform of world.platforms) {
     const px = platform.x - camera.x;

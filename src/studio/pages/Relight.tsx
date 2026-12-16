@@ -26,6 +26,7 @@ import {
   useRelight,
   type RawNormalInfo,
   type RelightSpriteMeta,
+  type RelightSpriteOption,
 } from '../relight/relightStore';
 import { RIG_IDS, type CinemaRigId } from '../relight/rig';
 import '../relight/relight.css';
@@ -43,7 +44,7 @@ const ORIGIN_TEXT: Record<NormalOrigin, string> = {
   generated: 'Generated with NB3',
 };
 
-function toSpriteMeta(option: RelightSpriteMeta & { image: RgbaImage }): RelightSpriteMeta {
+function toSpriteMeta(option: RelightSpriteOption): RelightSpriteMeta {
   return {
     key: option.key,
     label: option.label,
@@ -51,7 +52,32 @@ function toSpriteMeta(option: RelightSpriteMeta & { image: RgbaImage }): Relight
     sampleId: option.sampleId,
     width: option.width,
     height: option.height,
+    hash: option.hash,
+    clipId: option.clipId,
+    clipName: option.clipName,
+    frameIndex: option.frameIndex,
+    frameCount: option.frameCount,
   };
+}
+
+interface ClipFrames {
+  clipId: string;
+  clipName: string;
+  frames: RelightSpriteOption[];
+}
+
+function groupFrames(options: RelightSpriteOption[]): ClipFrames[] {
+  const groups: ClipFrames[] = [];
+  for (const option of options) {
+    if (option.kind !== 'frame' || option.clipId === null) continue;
+    let group = groups.find((candidate) => candidate.clipId === option.clipId);
+    if (!group) {
+      group = { clipId: option.clipId, clipName: option.clipName ?? '', frames: [] };
+      groups.push(group);
+    }
+    group.frames.push(option);
+  }
+  return groups;
 }
 
 export function RelightPage() {
@@ -83,6 +109,9 @@ export function RelightPage() {
   const applyPreset = useRelight((state) => state.applyPreset);
   const options = useMemo(() => (chosenProject ? spriteOptions(chosenProject) : []), [chosenProject]);
   const selectedOption = options.find((option) => option.key === sprite?.key) ?? null;
+  const sourceOptions = options.filter((option) => option.kind !== 'frame');
+  const clipFrames = useMemo(() => groupFrames(options), [options]);
+  const frameTotal = clipFrames.reduce((total, clip) => total + clip.frames.length, 0);
   const expectedNormalKey = project && sprite
     ? normalCacheKey({ projectId: project.id, spriteId: sprite.key, source: normalSource, flipGreen })
     : null;
@@ -99,6 +128,7 @@ export function RelightPage() {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      useRelight.getState().clearProject();
     };
   }, []);
 
@@ -228,7 +258,12 @@ export function RelightPage() {
   function selectSprite(key: string) {
     const next = options.find((option) => option.key === key);
     if (!next) return;
-    useRelight.getState().setSprite(toSpriteMeta(next));
+    const state = useRelight.getState();
+    state.setSprite(toSpriteMeta(next));
+    // A clip frame has no bundled painted map, so it opens on the local map unless one was imported or generated for it.
+    if (next.kind === 'frame' && state.normalSource === 'painted' && state.project) {
+      if (!painted.current.get({ projectId: state.project.id, spriteId: next.key })) state.setNormalSource('fallback');
+    }
   }
 
   /**
@@ -338,7 +373,11 @@ export function RelightPage() {
         <div className="st-relight-workspace">
           <section className="st-panel st-relight-stage" aria-label="Interactive relighting preview">
             <div className="st-sec-head st-relight-stage-head">
-              <span>LIVE LIGHTING</span>
+              <span>
+                LIVE LIGHTING · <strong className="st-relight-selected" data-testid="relight-selected-label" data-kind={sprite.kind}>
+                  {sprite.kind === 'frame' ? `${sprite.clipName} · frame ${(sprite.frameIndex ?? 0) + 1}/${sprite.frameCount}` : sprite.label}
+                </strong>
+              </span>
               <span className="st-hint">Drag a glowing handle · camera and sprite stay fixed</span>
             </div>
             <div className="st-relight-canvas-wrap">
@@ -364,6 +403,52 @@ export function RelightPage() {
                   ? lights[selectedLightIndex]!.position.map((value) => value.toFixed(2)).join(' · ')
                   : '—'}
               </span>
+            </div>
+            <div className="st-relight-frames" data-testid="relight-frames" data-count={frameTotal}>
+              <div className="st-sec-head">
+                <span>CLIP FRAMES</span>
+                <span className="st-hint">
+                  {clipFrames.length} {clipFrames.length === 1 ? 'clip' : 'clips'} · {frameTotal} {frameTotal === 1 ? 'frame' : 'frames'}
+                </span>
+              </div>
+              {clipFrames.length === 0 ? (
+                <p className="st-fine">This project has no aligned clip frames yet.</p>
+              ) : (
+                clipFrames.map((clip, clipIndex) => (
+                  <div className="st-relight-frame-row" key={clip.clipId} data-testid={`relight-frame-clip-${clipIndex}`} data-clip-name={clip.clipName}>
+                    <span className="st-relight-frame-clip">{clip.clipName}</span>
+                    <div className="st-relight-frame-list">
+                      {clip.frames.map((frame) => {
+                        const isSelected = frame.key === sprite.key;
+                        return (
+                          <button
+                            key={frame.key}
+                            type="button"
+                            className={`st-relight-frame${isSelected ? ' active' : ''}`}
+                            aria-pressed={isSelected}
+                            aria-label={frame.label}
+                            title={frame.label}
+                            data-testid={`relight-frame-${clipIndex}-${frame.frameIndex}`}
+                            data-clip-id={clip.clipId}
+                            data-clip-name={clip.clipName}
+                            data-frame-index={frame.frameIndex ?? 0}
+                            data-selected={isSelected ? 'true' : 'false'}
+                            onClick={() => selectSprite(frame.key)}
+                          >
+                            <span className="st-checker st-relight-frame-thumb">
+                              <RgbaCanvas image={frame.image} label={frame.label} />
+                            </span>
+                            <span className="st-mono">{(frame.frameIndex ?? 0) + 1}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))
+              )}
+              <p className="st-fine st-relight-frame-note">
+                A frame starts on the local map. Import or generate a painted map for it to compare.
+              </p>
             </div>
           </section>
 
@@ -392,7 +477,7 @@ export function RelightPage() {
 
             <section className="st-panel st-pad">
               <div className="st-sec-head"><span>SPRITE & NORMALS</span><span className="st-dot" data-on={normalStatus === 'ready'} /></div>
-              <label className="st-label" htmlFor="relight-sprite">Sprite or strip</label>
+              <label className="st-label" htmlFor="relight-sprite">Sprite, strip or frame</label>
               <select
                 id="relight-sprite"
                 className="st-input"
@@ -400,7 +485,14 @@ export function RelightPage() {
                 data-testid="relight-sprite-select"
                 onChange={(event) => selectSprite(event.target.value)}
               >
-                {options.map((option) => <option key={option.key} value={option.key}>{option.label}</option>)}
+                <optgroup label="Source images">
+                  {sourceOptions.map((option) => <option key={option.key} value={option.key}>{option.label}</option>)}
+                </optgroup>
+                {clipFrames.map((clip) => (
+                  <optgroup key={clip.clipId} label={`Clip · ${clip.clipName}`}>
+                    {clip.frames.map((option) => <option key={option.key} value={option.key}>{option.label}</option>)}
+                  </optgroup>
+                ))}
               </select>
 
               <div className="st-seg st-relight-normal-seg" aria-label="Normal map source">

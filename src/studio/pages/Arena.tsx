@@ -87,6 +87,14 @@ export function ArenaPage() {
     canvasRef.current?.focus({ preventScroll: true });
   }
 
+  function goToSection(sectionId: string) {
+    engine.goToSection(sectionId);
+    canvasRef.current?.focus({ preventScroll: true });
+  }
+
+  const sections = engine.world.sections;
+  const currentSection = sections.find((section) => section.id === hud.section) ?? null;
+
   const rolesOf = (clipId: string) => ROLE_ORDER.filter((role) => character?.roles[role] === clipId);
   const activeFrames = active?.frames.length ?? 0;
 
@@ -112,6 +120,9 @@ export function ArenaPage() {
             </span>
             <span>
               CLIP <strong data-testid="arena-clip-label">{selected?.name ?? '—'}</strong>
+            </span>
+            <span>
+              SECTION <strong data-testid="arena-section-label">{currentSection?.label ?? '—'}</strong>
             </span>
             <span className={`st-arena-mode ${hud.mode}`} data-testid="arena-mode" data-mode={hud.mode}>
               {hud.mode === 'preview' ? 'PREVIEW · press a move key to play' : `PLAY · ${hud.activeClipName ?? '—'}`}
@@ -152,6 +163,7 @@ export function ArenaPage() {
             <span>
               X {hud.x} · FOOT {hud.footY}
             </span>
+            <span data-testid="arena-camera">CAM {hud.cameraX}</span>
             <span className="st-arena-grounded" data-on={hud.grounded}>
               {hud.grounded ? 'GROUNDED' : 'AIRBORNE'}
             </span>
@@ -205,6 +217,34 @@ export function ArenaPage() {
               <p className="st-fine st-arena-note">No jump clip: the jump pose is the first frame of the run clip.</p>
             )}
             <p className="st-fine st-arena-note">Choosing a clip plays it in place. Any move key returns to play.</p>
+          </section>
+
+          <section className="st-panel st-pad" aria-label="Level sections">
+            <div className="st-sec-head">
+              <span>LEVEL</span>
+              <span className="st-hint">{sections.length} test sections</span>
+            </div>
+            <div className="st-arena-sections" data-testid="arena-sections" data-count={sections.length}>
+              {sections.map((section) => {
+                const isActive = section.id === hud.section;
+                return (
+                  <button
+                    key={section.id}
+                    type="button"
+                    className={`st-arena-section${isActive ? ' active' : ''}`}
+                    aria-pressed={isActive}
+                    data-testid={`arena-section-${section.id}`}
+                    data-section-id={section.id}
+                    data-active={isActive ? 'true' : 'false'}
+                    onClick={() => goToSection(section.id)}
+                  >
+                    <span>{section.label}</span>
+                    <span className="st-mono">x {section.x0}–{section.x1}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="st-fine st-arena-note">Jump onto the raised platform and walk off its edge; the camera run is long enough to scroll.</p>
           </section>
 
           <section className="st-panel st-pad" aria-label="Controls" data-testid="arena-controls">

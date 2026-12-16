@@ -1,24 +1,43 @@
 import { create } from 'zustand';
+import type { RgbaImage } from '../../shared/image/rgba';
 import type { ChosenSpriteProject } from '../library/types';
 import { lightingForRig, movePreviewLight, RIG_IDS, type CinemaRigId, type PreviewLight, type PreviewLighting, type Vec3 } from './rig';
 import type { GenerationFailure } from '../sprite/failure';
 import type { NormalOrigin, NormalSource } from './normalMaps';
 import type { NormalRequestSummary } from './normalGeneration';
 
+export type RelightSpriteKind = 'anchor' | 'strip' | 'frame';
+
 export interface RelightSpriteMeta {
   key: string;
   label: string;
-  kind: 'anchor' | 'strip';
+  kind: RelightSpriteKind;
   sampleId: string | null;
   width: number;
   height: number;
+  /** Hash of the source pixels (the clip's frame hash for a frame). */
+  hash: string;
+  /** Set only for an aligned clip frame. */
+  clipId: string | null;
+  clipName: string | null;
+  frameIndex: number | null;
+  frameCount: number | null;
+}
+
+export interface RelightProjectMeta {
+  source: 'sample' | 'saved';
+  id: string;
+  name: string;
+  clipCount: number;
+  frameCount: number;
+  clips: Array<{ id: string; name: string; frameCount: number }>;
 }
 
 export interface NormalGenerationTarget {
   projectId: string;
   spriteKey: string;
   label: string;
-  kind: 'anchor' | 'strip';
+  kind: RelightSpriteKind;
 }
 
 export type NormalGenerationStatus = 'idle' | 'running' | 'succeeded' | 'failed' | 'discarded';
@@ -54,7 +73,7 @@ export interface RelightPointer {
 }
 
 interface RelightState extends PreviewLighting {
-  project: { source: 'sample' | 'saved'; id: string; name: string } | null;
+  project: RelightProjectMeta | null;
   sprite: RelightSpriteMeta | null;
   selectedLightIndex: number;
   normalSource: NormalSource;
@@ -70,6 +89,8 @@ interface RelightState extends PreviewLighting {
   generation: NormalGenerationState;
   setProject: (project: ChosenSpriteProject, sprite: RelightSpriteMeta) => void;
   setSprite: (sprite: RelightSpriteMeta) => void;
+  /** Drops the chosen project and its normal state; lighting stays as the user left it. */
+  clearProject: () => void;
   applyPreset: (id: CinemaRigId) => void;
   selectLight: (index: number) => void;
   dragLight: (index: number, position: Vec3, pointer: RelightPointer) => void;
@@ -93,8 +114,17 @@ const NORMAL_IDLE = {
   normalRaw: null,
 } as const;
 
-export function spriteOptions(project: ChosenSpriteProject): Array<RelightSpriteMeta & { image: ChosenSpriteProject['strips'][number]['image'] }> {
-  const options: Array<RelightSpriteMeta & { image: ChosenSpriteProject['strips'][number]['image'] }> = [];
+export type RelightSpriteOption = RelightSpriteMeta & { image: RgbaImage };
+
+const NOT_A_FRAME = { clipId: null, clipName: null, frameIndex: null, frameCount: null } as const;
+
+export function frameSpriteKey(clipId: string, frameIndex: number): string {
+  return `frame:${clipId}:${frameIndex}`;
+}
+
+/** Every image Relight can light: the anchor, each source strip, then every aligned frame of every clip. */
+export function spriteOptions(project: ChosenSpriteProject): RelightSpriteOption[] {
+  const options: RelightSpriteOption[] = [];
   if (project.anchor) {
     options.push({
       key: project.anchor.assetId,
@@ -103,6 +133,8 @@ export function spriteOptions(project: ChosenSpriteProject): Array<RelightSprite
       sampleId: project.anchor.sampleId ?? null,
       width: project.anchor.image.width,
       height: project.anchor.image.height,
+      hash: project.anchor.hash,
+      ...NOT_A_FRAME,
       image: project.anchor.image,
     });
   }
@@ -114,10 +146,41 @@ export function spriteOptions(project: ChosenSpriteProject): Array<RelightSprite
       sampleId: strip.sampleId ?? null,
       width: strip.image.width,
       height: strip.image.height,
+      hash: strip.hash,
+      ...NOT_A_FRAME,
       image: strip.image,
     });
   }
+  for (const clip of project.clips) {
+    clip.frames.forEach((frame, frameIndex) => {
+      options.push({
+        key: frameSpriteKey(clip.id, frameIndex),
+        label: `${clip.name} · frame ${frameIndex + 1}/${clip.frames.length}`,
+        kind: 'frame',
+        sampleId: null,
+        width: frame.width,
+        height: frame.height,
+        hash: clip.frameHashes[frameIndex] ?? '',
+        clipId: clip.id,
+        clipName: clip.name,
+        frameIndex,
+        frameCount: clip.frames.length,
+        image: frame,
+      });
+    });
+  }
   return options;
+}
+
+export function relightProjectMeta(project: ChosenSpriteProject): RelightProjectMeta {
+  return {
+    source: project.source,
+    id: project.id,
+    name: project.name,
+    clipCount: project.clips.length,
+    frameCount: project.clips.reduce((total, clip) => total + clip.frames.length, 0),
+    clips: project.clips.map((clip) => ({ id: clip.id, name: clip.name, frameCount: clip.frames.length })),
+  };
 }
 
 function settledGeneration(generation: NormalGenerationState): NormalGenerationState {
@@ -136,7 +199,7 @@ export const useRelight = create<RelightState>((set) => ({
   pointer: null,
   generation: idleNormalGeneration(),
   setProject: (project, sprite) => set((state) => ({
-    project: { source: project.source, id: project.id, name: project.name },
+    project: relightProjectMeta(project),
     sprite,
     ...NORMAL_IDLE,
     selectedLightIndex: 0,
@@ -145,6 +208,7 @@ export const useRelight = create<RelightState>((set) => ({
     generation: settledGeneration(state.generation),
   })),
   setSprite: (sprite) => set((state) => ({ sprite, ...NORMAL_IDLE, generation: settledGeneration(state.generation) })),
+  clearProject: () => set({ project: null, sprite: null, ...NORMAL_IDLE, dragging: false, pointer: null }),
   applyPreset: (id) => set({ ...lightingForRig(id), selectedLightIndex: 0, dragging: false }),
   selectLight: (index) => set((state) => ({ selectedLightIndex: Math.max(0, Math.min(index, state.lights.length - 1)) })),
   dragLight: (index, position, pointer) => set((state) => ({
@@ -185,8 +249,8 @@ export function relightSnapshot() {
     presets: [...RIG_IDS],
     normalSource: state.normalSource,
     renderer: 'three.js WebGLRenderer',
-    project: state.project,
-    sprite: state.sprite,
+    project: state.project ? { ...state.project, clips: state.project.clips.map((clip) => ({ ...clip })) } : null,
+    sprite: state.sprite ? { ...state.sprite } : null,
     selectedLightIndex: state.selectedLightIndex,
     normalStatus: state.normalStatus,
     normalHash: state.normalHash,

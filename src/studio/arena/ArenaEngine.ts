@@ -11,7 +11,16 @@ import {
   type PlayerRole,
 } from './physics';
 import { drawArena, type FrameSource } from './render';
-import { ARENA_VIEW, createDefaultWorld, type ArenaWorld } from './world';
+import {
+  ARENA_VIEW,
+  CAMERA_FOLLOW,
+  centerCamera,
+  createDefaultWorld,
+  followCamera,
+  sectionAt,
+  type ArenaCamera,
+  type ArenaWorld,
+} from './world';
 
 /** On-screen height of the aligned cell, in world pixels. */
 export const DISPLAY_CELL_HEIGHT = 180;
@@ -35,6 +44,8 @@ export interface ArenaHud {
   frameIndex: number;
   x: number;
   footY: number;
+  section: string | null;
+  cameraX: number;
 }
 
 export interface ArenaTraceSample {
@@ -48,6 +59,8 @@ export interface ArenaTraceSample {
   state: PlayerRole;
   clip: string | null;
   frameIndex: number;
+  cameraX: number;
+  screenX: number;
 }
 
 export interface ArenaEngineOptions {
@@ -88,6 +101,7 @@ export class ArenaEngine {
   private character: ArenaCharacter | null = null;
   private frameSources = new Map<string, Array<FrameSource | null>>();
   private player: PhysicsPlayer;
+  private camera: ArenaCamera;
   private readonly held = { left: new Set<string>(), right: new Set<string>(), jump: new Set<string>() };
   private jumpQueued = false;
   private accumulator = 0;
@@ -110,6 +124,7 @@ export class ArenaEngine {
     this.painter = options.painter ?? null;
     this.dpr = options.dpr ?? 1;
     this.player = createPlayer(this.world);
+    this.camera = centerCamera(this.player.x, this.world);
     this.hudValue = this.computeHud();
   }
 
@@ -128,6 +143,7 @@ export class ArenaEngine {
   setCharacter(character: ArenaCharacter | null): void {
     this.character = character;
     this.player = createPlayer(this.world);
+    this.camera = centerCamera(this.player.x, this.world);
     this.releaseAll();
     this.mode = 'play';
     this.selectedClipId = character?.roles.idle ?? character?.clips[0]?.id ?? null;
@@ -151,6 +167,21 @@ export class ArenaEngine {
     this.updateAnimation(0);
     this.render();
     this.emit(true);
+  }
+
+  /** Puts the player on the ground at a level section's start and re-centres the camera there. */
+  goToSection(sectionId: string): boolean {
+    const section = this.world.sections.find((candidate) => candidate.id === sectionId);
+    if (!section) return false;
+    this.releaseAll();
+    this.player = { x: section.spawnX, y: this.world.groundY, vx: 0, vy: 0, grounded: true, facing: 'right' };
+    this.camera = centerCamera(this.player.x, this.world);
+    this.accumulator = 0;
+    this.mode = 'play';
+    this.updateAnimation(0);
+    this.render();
+    this.emit(true);
+    return true;
   }
 
   /** Returns true when the key is an arena control (the caller then prevents the browser default). */
@@ -215,6 +246,8 @@ export class ArenaEngine {
       state: playerRole(this.player),
       clip: this.activeClip()?.name ?? null,
       frameIndex: this.frameIndex,
+      cameraX: this.camera.x,
+      screenX: this.player.x - this.camera.x,
     });
     if (this.trace.length > TRACE_LENGTH) this.trace.splice(0, this.trace.length - TRACE_LENGTH);
     this.emit(false, now);
@@ -228,6 +261,7 @@ export class ArenaEngine {
       const input = { left: this.held.left.size > 0, right: this.held.right.size > 0, jump: this.jumpQueued };
       this.jumpQueued = false;
       this.player = stepPlayer(this.player, input, this.world, step);
+      this.camera = followCamera(this.camera, this.player.x, this.world);
       this.accumulator -= step;
       this.simTime += step;
     }
@@ -295,9 +329,18 @@ export class ArenaEngine {
         frameIndex: this.frameIndex,
         frameCount: active?.frames.length ?? 0,
         frameHash: active?.frameHashes[this.frameIndex] ?? null,
-        screen: { x: this.player.x, footY: this.player.y },
+        screen: { x: this.player.x - this.camera.x, footY: this.player.y - this.camera.y },
+        bounds: this.playerBounds(),
+        body: { left: this.player.x - ARENA_PHYSICS.halfWidth, right: this.player.x + ARENA_PHYSICS.halfWidth },
+        section: sectionAt(this.world, this.player.x)?.id ?? null,
+        support: this.support(),
       },
-      camera: { x: 0, y: 0 },
+      camera: {
+        x: this.camera.x,
+        y: this.camera.y,
+        follow: { ...CAMERA_FOLLOW },
+        maxX: Math.max(0, this.world.width - ARENA_VIEW.width),
+      },
       world: {
         width: this.world.width,
         height: this.world.height,
@@ -341,6 +384,38 @@ export class ArenaEngine {
     const recent = this.trace.filter((sample) => last.t - sample.t <= 1000);
     const span = last.t - recent[0]!.t;
     return span > 0 ? Math.round(((recent.length - 1) * 1000 * 10) / span) / 10 : 0;
+  }
+
+  /** The drawn sprite rectangle in world and screen pixels, and whether it lies wholly inside the view. */
+  private playerBounds() {
+    const character = this.character;
+    if (!character) return null;
+    const scale = this.displayScale();
+    const frame = this.activeClip()?.frames[this.frameIndex];
+    const width = (frame?.width ?? character.geometry.cellW) * scale;
+    const height = (frame?.height ?? character.geometry.cellH) * scale;
+    const pivot = character.geometry.pivotX * scale;
+    const left = this.player.facing === SOURCE_FACING ? this.player.x - pivot : this.player.x - (width - pivot);
+    const top = this.player.y - (character.geometry.baselineY + 1) * scale;
+    const world = { left, right: left + width, top, bottom: top + height };
+    const screen = {
+      left: world.left - this.camera.x,
+      right: world.right - this.camera.x,
+      top: world.top - this.camera.y,
+      bottom: world.bottom - this.camera.y,
+    };
+    const visible = screen.left >= 0 && screen.top >= 0 && screen.right <= ARENA_VIEW.width && screen.bottom <= ARENA_VIEW.height;
+    return { world, screen, visible };
+  }
+
+  /** What the feet rest on: a platform id, 'ground', or null while airborne. */
+  private support(): string | null {
+    if (!this.player.grounded) return null;
+    const platform = this.world.platforms.find(
+      (candidate) => candidate.y === this.player.y && this.player.x >= candidate.x && this.player.x <= candidate.x + candidate.w,
+    );
+    if (platform) return platform.id;
+    return this.player.y === this.world.groundY ? 'ground' : null;
   }
 
   private activeClip(): ArenaClip | null {
@@ -404,7 +479,7 @@ export class ArenaEngine {
     drawArena(context, {
       dpr: this.dpr,
       world: this.world,
-      camera: { x: 0, y: 0 },
+      camera: this.camera,
       player: this.player,
       shadowY: shadowY ?? this.world.groundY,
       sprite:
@@ -434,6 +509,8 @@ export class ArenaEngine {
       frameIndex: this.frameIndex,
       x: Math.round(this.player.x),
       footY: Math.round(this.player.y),
+      section: sectionAt(this.world, this.player.x)?.id ?? null,
+      cameraX: Math.round(this.camera.x),
     };
   }
 
@@ -448,8 +525,9 @@ export class ArenaEngine {
       next.state !== previous.state ||
       next.facing !== previous.facing ||
       next.grounded !== previous.grounded ||
-      next.frameIndex !== previous.frameIndex;
-    const moved = next.x !== previous.x || next.footY !== previous.footY;
+      next.frameIndex !== previous.frameIndex ||
+      next.section !== previous.section;
+    const moved = next.x !== previous.x || next.footY !== previous.footY || next.cameraX !== previous.cameraX;
     if (!force && !discrete && !(moved && now - this.hudEmittedAt >= HUD_INTERVAL_MS)) return;
     this.hudValue = next;
     this.hudEmittedAt = now;
