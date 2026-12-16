@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { RgbaImage } from '../../../../src/shared/image/rgba';
 import { alignClips } from '../../../../src/shared/pipeline/align';
 import { alphaStats } from '../../../../src/shared/pipeline/alpha';
+import { decodeDepthMap, splitDepthBands, type DepthBandsResult, type DepthMap } from '../../../../src/shared/pipeline/depth';
 import { convertNanoBananaNormal, flipNormalGreen, inflateNormalMap } from '../../../../src/shared/pipeline/normals';
 import { sliceFrames, sliceStrip } from '../../../../src/shared/pipeline/slice';
 import { buildAsymmetricSprite } from '../../../fixtures/normals/builders';
@@ -175,6 +176,50 @@ describe('worker message handlers (the pure core of every worker)', () => {
     expect(badSize.transfer).toEqual([]);
   });
 
+  it('decodeDepth and splitDepthBands match the direct calls and move their buffers', async () => {
+    const color = blank(16, 8);
+    fillRect(color, 0, 0, 8, 8, [200, 40, 40, 255]);
+    fillRect(color, 8, 0, 8, 8, [40, 40, 220, 255]);
+    const depthImage = blank(16, 8);
+    fillRect(depthImage, 0, 0, 8, 8, [10, 10, 10, 255]);
+    fillRect(depthImage, 8, 0, 8, 8, [240, 240, 240, 255]);
+    const scale = { mode: 'gray8' as const, zMin: 0, zMax: 2 };
+
+    const decoded = await handleRequest({ id: 30, op: 'decodeDepth', payload: { image: depthImage, ...scale } });
+    expect(decoded.response.ok).toBe(true);
+    if (!decoded.response.ok) return;
+    const map = decoded.response.result as DepthMap;
+    const directMap = decodeDepthMap(depthImage, scale);
+    expect(map.values).toBeInstanceOf(Float32Array);
+    expect([...map.values]).toEqual([...directMap.values]);
+    expect([map.min, map.max, map.mode]).toEqual([directMap.min, directMap.max, directMap.mode]);
+    expect(decoded.transfer).toEqual([map.values.buffer]);
+
+    const options = { bands: 2, feather: 2 };
+    const split = await handleRequest({ id: 31, op: 'splitDepthBands', payload: { color, depth: map, options } });
+    expect(split.response.ok).toBe(true);
+    if (!split.response.ok) return;
+    const result = split.response.result as DepthBandsResult;
+    const direct = splitDepthBands(color, directMap, options);
+    expect(result.bands).toBe(2);
+    expect(result.feather).toBe(2);
+    expect(result.layers.map((l) => [l.index, l.coverage, l.zNear, l.zFar])).toEqual(
+      direct.layers.map((l) => [l.index, l.coverage, l.zNear, l.zFar]),
+    );
+    result.layers.forEach((layer, b) => {
+      expect([...layer.image.data]).toEqual([...direct.layers[b]!.image.data]);
+    });
+    expect(split.transfer).toEqual(result.layers.map((l) => l.image.data.buffer));
+
+    const bad = await handleRequest({
+      id: 32,
+      op: 'decodeDepth',
+      payload: { image: { width: 4, height: 4, data: new Uint8ClampedArray(10) }, mode: 'rgb24', zMin: 0, zMax: 1 },
+    });
+    expect(bad.response).toMatchObject({ id: 32, ok: false, error: { name: 'RangeError' } });
+    expect(bad.transfer).toEqual([]);
+  });
+
   it('turns a thrown error into a failed response instead of throwing', async () => {
     const bad = await handleRequest({ id: 6, op: 'extractFrames', payload: { image: strip(), boxes: [{ x: 190, y: 0, w: 50, h: 5 }] } });
     expect(bad.response).toMatchObject({ id: 6, ok: false, error: { name: 'RangeError' } });
@@ -300,6 +345,29 @@ describe('worker client', () => {
     const flp = await client.call('flipNormalGreen', { normalMap: inf.image }, [inf.image.data.buffer as ArrayBuffer]);
     expect(inf.image.data.byteLength).toBe(0);
     expect(Buffer.from(flp.image.data).equals(Buffer.from(expectedFlip.data))).toBe(true);
+    client.terminate();
+  });
+
+  it('runs decodeDepth and splitDepthBands across structured clones with buffer transfer', async () => {
+    const client = createWorkerClient(() => new CloningWorker());
+    const color = blank(12, 6);
+    fillRect(color, 0, 0, 6, 6, [200, 40, 40, 255]);
+    fillRect(color, 6, 0, 6, 6, [40, 40, 220, 255]);
+    const depthImage = blank(12, 6);
+    fillRect(depthImage, 0, 0, 6, 6, [0, 0, 0, 255]);
+    fillRect(depthImage, 6, 0, 6, 6, [255, 255, 255, 255]);
+    const depthCopy: RgbaImage = { width: depthImage.width, height: depthImage.height, data: new Uint8ClampedArray(depthImage.data) };
+
+    const map = await client.call('decodeDepth', { image: depthCopy, mode: 'gray8', zMin: 0, zMax: 1 }, [depthCopy.data.buffer as ArrayBuffer]);
+    expect(depthCopy.data.byteLength).toBe(0);
+    const directMap = decodeDepthMap(depthImage, { mode: 'gray8', zMin: 0, zMax: 1 });
+    expect(map.values).toBeInstanceOf(Float32Array);
+    expect([...map.values]).toEqual([...directMap.values]);
+
+    const result = await client.call('splitDepthBands', { color, depth: map, options: { bands: 2, feather: 2 } });
+    const direct = splitDepthBands(color, directMap, { bands: 2, feather: 2 });
+    expect(result.layers.map((l) => [...l.image.data])).toEqual(direct.layers.map((l) => [...l.image.data]));
+    expect(result.layers.map((l) => l.coverage)).toEqual([0.5, 0.5]);
     client.terminate();
   });
 

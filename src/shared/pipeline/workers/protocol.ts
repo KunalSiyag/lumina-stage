@@ -8,6 +8,7 @@ import type { LayoutGuide } from '../guide';
 import type { ConvertNormalOptions, InflateNormalOptions } from '../normals';
 import type { BinaryMaskInspection, LocalCellEditOp } from '../repair';
 import type { SliceOptions, SliceResult } from '../slice';
+import type { DepthBandOptions, DepthBandsResult, DepthMap, DepthMode } from '../depth';
 
 /** Every operation the pipeline worker offers, with the payload it takes and the value it resolves to. */
 export interface WorkerOps {
@@ -64,6 +65,16 @@ export interface WorkerOps {
   composeTiles: {
     payload: { material: RgbaImage; layout: TilesetLayout; options: ComposeTilesOptions };
     result: { sheet: RgbaImage; manifest: TilesetManifest };
+  };
+  /** Decodes a depth image (rgb24 stage sets, gray8 samples) into z values on its manifest scale. */
+  decodeDepth: {
+    payload: { image: RgbaImage; mode: DepthMode; zMin: number; zMax: number };
+    result: DepthMap;
+  };
+  /** Splits a colour image into near-to-far depth-band layers with feathered boundaries. */
+  splitDepthBands: {
+    payload: { color: RgbaImage; depth: DepthMap; options?: DepthBandOptions };
+    result: DepthBandsResult;
   };
 }
 

@@ -147,8 +147,9 @@ const EDT_INF = 1e12;
 
 /**
  * Exact 1D squared Euclidean distance transform (Felzenszwalb & Huttenlocher, 2012).
- * Callers guarantee `f[0] === 0` and `f[n - 1] === 0` (virtual exterior border), so the lower
- * envelope always contains finite integer parabolas and `f[q] >= EDT_INF` entries are skipped.
+ * Entries with `f[q] >= EDT_INF` mean "no zero at q" and never become parabola bases, so a line
+ * may carry them anywhere, including both ends; a line without a single zero stays all-INF. With
+ * the virtual exterior border the ends are always 0, which guarantees at least one base per line.
  */
 function edt1d(
   f: Float64Array,
@@ -190,14 +191,25 @@ function edt1d(
   }
 }
 
+export interface DistanceTransformOptions {
+  /**
+   * Count a 1-pixel virtual border outside the image as exterior (the default), so a mask that
+   * touches the image edge still measures a finite distance there. `false` keeps the image edge
+   * solid: a region that reaches the border has no exterior beyond it.
+   */
+  virtualBorder?: boolean;
+}
+
 /**
  * Exact O(W*H) Euclidean distance from each foreground pixel (`mask[i] !== 0`) to the nearest
- * exterior pixel (`mask[i] === 0`) or 1-pixel virtual border outside the image.
+ * exterior pixel (`mask[i] === 0`) or, with the default virtual border, the 1-pixel frame just
+ * outside the image.
  */
 export function euclideanDistanceTransform(
   mask: Uint8Array,
   width: number,
   height: number,
+  options: DistanceTransformOptions = {},
 ): Float64Array {
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
     throw new RangeError(`Mask size must be positive integers, got ${width}x${height}.`);
@@ -206,14 +218,15 @@ export function euclideanDistanceTransform(
     throw new RangeError(`Mask length ${mask.length} does not match ${width}x${height} = ${width * height}.`);
   }
 
-  const pw = width + 2;
-  const ph = height + 2;
+  const virtualBorder = options.virtualBorder ?? true;
+  const pw = virtualBorder ? width + 2 : width;
+  const ph = virtualBorder ? height + 2 : height;
   const grid = new Float64Array(pw * ph);
   const tmp = new Float64Array(pw * ph);
 
   for (let y = 0; y < height; y += 1) {
     const srcRow = y * width;
-    const dstRow = (y + 1) * pw + 1;
+    const dstRow = virtualBorder ? (y + 1) * pw + 1 : y * pw;
     for (let x = 0; x < width; x += 1) {
       grid[dstRow + x] = mask[srcRow + x] !== 0 ? EDT_INF : 0;
     }
@@ -240,7 +253,7 @@ export function euclideanDistanceTransform(
 
   const dist = new Float64Array(width * height);
   for (let y = 0; y < height; y += 1) {
-    const srcRow = (y + 1) * pw + 1;
+    const srcRow = virtualBorder ? (y + 1) * pw + 1 : y * pw;
     const dstRow = y * width;
     for (let x = 0; x < width; x += 1) {
       dist[dstRow + x] = Math.sqrt(grid[srcRow + x]!);

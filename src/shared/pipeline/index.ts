@@ -1,6 +1,7 @@
 export * from './align';
 export * from './alpha';
 export * from './autotile';
+export * from './depth';
 export * from './guide';
 export * from './normals';
 export * from './repair';

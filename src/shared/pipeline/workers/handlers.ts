@@ -10,6 +10,7 @@ import { drawLayoutGuide } from '../guide';
 import { convertNanoBananaNormal, flipNormalGreen, inflateNormalMap } from '../normals';
 import { applyCellPatch, applyLocalCellEdit, buildCellMask, inspectBinaryMask } from '../repair';
 import { extractFrames, sliceFrames, sliceStrip } from '../slice';
+import { decodeDepthMap, splitDepthBands } from '../depth';
 import { toErrorPayload, type WorkerRequest, type WorkerResponse } from './protocol';
 
 export interface HandledRequest {
@@ -104,6 +105,19 @@ async function run(request: WorkerRequest): Promise<{ result: unknown; transfer:
       return {
         result: { sheet: composed.sheet, manifest: composed.manifest },
         transfer: buffersOf([composed.sheet]),
+      };
+    }
+    case 'decodeDepth': {
+      const { image, mode, zMin, zMax } = request.payload;
+      const map = decodeDepthMap(image, { mode, zMin, zMax });
+      return { result: map, transfer: [map.values.buffer as ArrayBuffer] };
+    }
+    case 'splitDepthBands': {
+      const { color, depth, options } = request.payload;
+      const result = splitDepthBands(color, depth, options);
+      return {
+        result,
+        transfer: result.layers.map((layer) => layer.image.data.buffer as ArrayBuffer),
       };
     }
     default:
