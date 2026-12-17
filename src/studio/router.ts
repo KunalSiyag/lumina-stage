@@ -54,3 +54,25 @@ export function useRoute(): RouteInfo {
   const hash = useSyncExternalStore(subscribe, readHash, () => '');
   return useMemo(() => parseRoute(hash), [hash]);
 }
+
+let rendered: RouteInfo | null = null;
+
+/**
+ * The route whose page React has actually rendered, for `window.__studio.route`. The raw hash
+ * flips the instant navigation happens, but the new page commits a frame later; reporting the
+ * hash would let a wait observe a destination before its heading exists. Null until App commits
+ * the first route, where the getter falls back to the live hash.
+ */
+export function renderedRoute(): RouteInfo {
+  return rendered ?? parseRoute(window.location.hash);
+}
+
+/** Called by App after each committed routed render. */
+export function setRenderedRoute(route: RouteInfo): void {
+  rendered = route;
+}
+
+/** Test seam: forget the committed route so the next read falls back to the live hash. */
+export function resetRenderedRoute(): void {
+  rendered = null;
+}

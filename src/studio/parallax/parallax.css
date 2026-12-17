@@ -93,10 +93,12 @@
   cursor: crosshair;
 }
 
+/* The stage box carries the source's inline aspect-ratio; the canvas must fill it, or its
+   intrinsic 300x150 ratio would stretch every 16:9 scene into a 2:1 buffer. */
 .st-parallax-stage canvas {
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
 }
 
 .st-parallax-stage-hint {

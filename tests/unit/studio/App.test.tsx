@@ -182,6 +182,23 @@ describe('hub shell', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Playtest Arena');
   });
 
+  it('reports the rendered route, never a hash whose page has not committed', async () => {
+    render(<App />);
+    await waitFor(() => expect(studio().ready).toBe(true));
+    expect(studio().route).toEqual({ path: '/', name: 'home', params: {} });
+
+    // A hash change lands before React commits the new page; the automation surface must keep
+    // reporting the route that is actually on screen so a wait on `route` can never observe a
+    // destination before its heading exists.
+    window.location.hash = '#/relight';
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Sprite Studio');
+    expect(studio().route).toEqual({ path: '/', name: 'home', params: {} });
+
+    await goto('#/relight');
+    expect(screen.getByTestId('page-relight')).toBeInTheDocument();
+    expect(studio().route).toEqual({ path: '/relight', name: 'relight', params: {} });
+  });
+
   it('opens the key panel from every page', async () => {
     render(<App />);
     for (const hash of ['#/', '#/samples', '#/photo']) {

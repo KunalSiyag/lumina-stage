@@ -91,6 +91,20 @@ describe('ParallaxPage', () => {
     expect(screen.getByTestId('parallax-layer-count')).toHaveTextContent('6');
   }, 90_000);
 
+  it('sizes the viewer box to the loaded source aspect ratio', async () => {
+    await renderReady();
+
+    // The stage box carries the source's aspect inline; the canvas fills that box (parallax.css),
+    // so the drawing buffer adopts the source ratio instead of the canvas's intrinsic 2:1.
+    const stage = screen.getByTestId('parallax-stage');
+    expect(stage.style.aspectRatio).toBe('1672 / 941');
+
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId('parallax-scene-alpine-chalet'));
+    await sceneReady('alpine-chalet');
+    expect(screen.getByTestId('parallax-stage').style.aspectRatio).toBe('1280 / 720');
+  }, 90_000);
+
   it('toggles layer visibility from the layer list', async () => {
     await renderReady();
     const user = userEvent.setup();

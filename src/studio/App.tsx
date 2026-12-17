@@ -5,7 +5,7 @@ import { TopBar } from './components/TopBar';
 import { markReady } from './automation';
 import { bootstrapStudioProjects } from './library/projectActions';
 import { headingFor, pageFor } from './pages';
-import { currentRoute, useRoute } from './router';
+import { currentRoute, setRenderedRoute, useRoute } from './router';
 import { useKeyStore } from './state/keyStore';
 
 const KEY_PROBE_LIMIT_MS = 2000;
@@ -53,6 +53,12 @@ export function App() {
   useEffect(() => {
     document.title = route.name === 'home' ? 'Sprite Studio' : `${heading} · Sprite Studio`;
   }, [route.name, heading]);
+
+  // Publishes the route only once its page is on screen, so `window.__studio.route` can never
+  // report a destination whose heading has not rendered (the raw hash flips a frame earlier).
+  useEffect(() => {
+    setRenderedRoute(route);
+  }, [route]);
 
   return (
     <div className="st-app">

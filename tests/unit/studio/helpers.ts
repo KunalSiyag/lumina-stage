@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { vi } from 'vitest';
 import { resetAutomation } from '../../../src/studio/automation';
+import { resetRenderedRoute } from '../../../src/studio/router';
 import { useLibrary } from '../../../src/studio/library/libraryStore';
 import { useProjectPersistence } from '../../../src/studio/library/projectActions';
 import { useSampleProject } from '../../../src/studio/samples/sampleProjectStore';
@@ -29,6 +30,7 @@ export function resetStudio(): void {
   localStorage.clear();
   window.location.hash = '';
   resetAutomation();
+  resetRenderedRoute();
   useUi.setState({ keyPanelOpen: false });
   useKeyStore.setState({ present: false, devProxy: false });
   useTestGeneration.setState({ status: 'idle', failure: null, image: null, chargedUsd: null });
