@@ -1,123 +1,83 @@
-# LuminaStage
+# LuminaStage Sprite Studio
 
-**Photorealistic 3D Cinema Relighting & Virtual Camera Stage in WebGL2** — true **2-Layer LDI (Layered Depth Image) 3D reconstruction**, real-time ray-traced studio lighting, optical gobo projection, per-pixel PBR reflections, 3D depth-tested cinema dust motes, golden-angle Bokeh DoF, Steadicam 3D parallax sway, film print LUTs, keyframe dolly direction, and **direct Google Gemini Nano Banana 3** 3D set generation (*zero `fal.ai` dependencies*).
+**A characters-first 2D sprite studio plus the original WebGL2 cinema stage, in one static web app.**
+Design or upload a character, slice and align animation strips in your browser, preview, repair single
+frames, convert to pixel art, and export game-ready files — PNG sheet + JSON, ZIP frames, GIF, APNG,
+TexturePacker/Aseprite metadata, Godot 4 `SpriteFrames`/`TileSet` resources, and Tiled `.tsj`.
+Six sprite experiments ship beside the generator, and every non-generation flow runs **keyless** on the
+bundled original sample library.
 
 <p align="center">
-  <img src="docs/media/demo-preview.gif" alt="LuminaStage Photorealistic 3D WebGL2 Cinema Relighting Reel" width="100%" />
+  <img src="docs/media/studio-overview.png" alt="LuminaStage Sprite Studio hub" width="88%" />
 </p>
 
 <p align="center">
-  <a href="docs/media/demo.mp4"><strong>Watch Full 720p24 Cinema Reel (MP4, 24s)</strong></a>
-  &nbsp;&middot;&nbsp;
-  <a href="#quick-start">Quick Start</a>
-  &nbsp;&middot;&nbsp;
-  <a href="#photorealistic-3d-cinema-sets">5 Cinema Sets</a>
-  &nbsp;&middot;&nbsp;
-  <a href="#direct-google-gemini-nano-banana-3-integration">Gemini NB3 Pipeline</a>
-  &nbsp;&middot;&nbsp;
-  <a href="#rendering--2-layer-ldi-3d-pipeline">Architecture</a>
+  <a href="docs/media/studio-demo.mp4"><strong>Watch the studio tour (MP4, 1280×720, 37 s)</strong></a>
 </p>
 
----
-
-## What LuminaStage Does
-
-Turn any single architectural film plate — paired with metric depth, camera-space normals, and PBR roughness — into a **deep, interactive 3D virtual soundstage** running live in the browser on WebGL2:
-
-- **True 2-Layer LDI (Layered Depth Image) 3D Reconstruction (`src/setLoader.js`)**:
-  - **Layer 1 (`640×360` Hero 3D Mesh)**: exact unprojection of 24-bit metric depth with a hybrid silhouette-cliff + 3D grazing-angle filter (`dot(N_face, V)`) that keeps every desk, pedestal, mirror floor, and architectural curve watertight while cleanly excising stretched rubber-sheet silhouette ramps.
-  - **Layer 2 (`320×180` Background Disocclusion Fill)**: depth-dilated, dynamically relit background layer tucked behind foreground silhouettes so wide 3D dolly, crane, and Steadicam parallax swoops reveal clean relit backgrounds with zero black cracks or holes.
-  - **3D Depth-Tested Atmospheric Dust Motes**: 220 floating sunlit/hearth cinema dust particles moving across real 3D room volume (`zNear .. zFar`) and properly occluded behind foreground furniture and columns.
-- **Real-Time Depth-Heightfield Ray Tracing (`src/cinemaShader.js`)**:
-  - Up to **6 movable 3D studio lights** with interactive `TransformControls` gizmos, physically modeled **Kelvin blackbody color temperature (`1800K–10000K`)**, or custom **cinema color gels**.
-  - **5 Optical Cinema Gobos** projected mathematically through a virtual gobo gate: *Venetian Blinds*, *Window Mullions*, *Pine Canopy*, *Circular Snoot*, and *Studio Egg-Crate Grid*.
-  - **Contact-hardening soft ray-traced shadows** (up to 48-step depth marches), **cosine-weighted Fibonacci hemisphere RTAO**, **multi-bounce RTGI color bleeding**, **dual-sample binary-refined glossy RT reflections**, and **volumetric light shafts**.
-- **Virtual Cinema Camera & Optics Stack (`src/cinemaPost.js`)**:
-  - **3D Steadicam Sway (`P`)**: gentle handheld 3D parallax breathing with 14% VFX overscan framing so wide crane and dolly moves stay edge-to-edge full frame.
-  - **Prime Lenses** (`24mm`, `35mm`, `50mm`, `85mm`) with optical DoF scaling, **16-tap Vogel golden-angle Bokeh Depth-of-Field** driven by true linear metric depth in the HDR framebuffer alpha channel, and **Shift+Click / Reticle Click-to-Rack-Focus** on any 3D surface.
-  - **HalfFloat Linear HDR Pipeline**: separable Gaussian HDR bloom, horizontal **anamorphic streak flare**, **5 Cinema Film LUTs** (*ACES Filmic*, *Kodak 2383*, *Teal & Orange*, *Noir Silver B&W*, *Nordic Winter*), subtle corner chromatic aberration, 35mm film grain, optical vignette, and **`2.39:1` CinemaScope letterbox**.
-- **ARRI / DaVinci-Inspired Production Workflow (`src/main.js`)**:
-  - **Live A/B Split Wipe (`B`)** comparing the raw original camera plate against the ray-traced relit output in real time.
-  - **6-Mode G-Buffer & 3D Geometry Inspector**: *Beauty RT*, *Clay Relight*, **3D LiDAR Mesh** (world-space topological contour wireframe), *Metric Depth* (log-normalized), *Camera-Space Normals*, and *Roughness* — with raw diagnostic LUT bypass so maps display accurately.
-  - **Keyframe Dolly / Crane Director**: capture camera position, target, focal length, aperture, and focus distance keyframes, play back smooth Catmull-Rom spline moves, and **record WebM video**, **PNG stills**, or **3D `.glb` meshes** straight from the browser.
-- **Direct Google Gemini Nano Banana 3 Integration (`src/gemini.js`, `vite.config.js`, `scripts/generate-set.mjs`)**:
-  - Calls Google's official Interactions API (`https://generativelanguage.googleapis.com/v1beta/interactions`, model `gemini-nano-banana-3`) directly — **zero `fal.ai` proxy or SDK**.
-  - Supports both **text-to-3D-set** generation and **bring-your-own-photo** upload (extracts aligned rainbow metric depth + camera-space normals in parallel).
-
----
-
-## Studio Interface & Live A/B Comparison
-
-| ARRI / DaVinci-Inspired Cinema Viewport | Live A/B Split Wipe (`Original Plate` vs `Lumina RT`) |
-| :---: | :---: |
-| ![LuminaStage Studio Interface](docs/media/hero-chalet-ui.png) | ![Live A/B Split Wipe on Alpine Christmas Chalet](docs/media/ab-split-chalet.png) |
-
----
-
-## Photorealistic 3D Cinema Sets
-
-LuminaStage ships with **5 photorealistic deep-3D architectural cinema sets** paired with pixel-aligned `1280×720` **24-bit RGB metric depth** (`depth.png`, extracted via **Depth Anything V2 Metric-Indoor-Large** + edge-snapped disparity-space guided filtering in `scripts/extract-depth-maps.py`), **camera-ray-oriented surface normals** (`normals.png`), and **per-pixel PBR roughness** (`roughness.png`):
-
-| **Alpine Christmas Chalet** (`Xmas Hearth`) | **Venetian Mirror Colonnade** (`Moonlit Gallery`) |
-| :---: | :---: |
-| ![Alpine Christmas Chalet CinemaScope](docs/media/hero-chalet-cinema.png) | ![Venetian Mirror Colonnade Reflections & Bokeh](docs/media/venetian-palazzo.png) |
-| Timber-and-stone mountain lodge, glowing hearth fire, snowy alpine twilight peaks, twinkling pine tree & herringbone oak reflections | Grand neoclassical marble colonnade, gleaming brass armillary sphere, glacial moonlit arches & black mirror reflection pool |
-
-| **1948 Noir Detective Study** (`Noir Blinds` Gobo) | **Factory Cyber Atelier** (`Cyber Neon`) |
-| :---: | :---: |
-| ![1948 Noir Detective Study Venetian Blinds Gobo](docs/media/noir-detective.png) | ![Factory Cyber Atelier Droid Bust](docs/media/cyber-atelier.png) |
-| Mahogany detective desk, emerald banker's lamp, walnut bookshelves, typewriter & live sweeping Venetian blind moonlight shadows | Chrome-and-carbon sculpted Droid bust on a rotary steel pedestal with optical bench, wet epoxy reflections & anamorphic neon flare |
-
 <p align="center">
-  <img src="docs/media/kyoto-pavilion.png" alt="Kyoto Cedar Pavilion Golden Hour 3D Stage" width="76%" />
-</p>
-<p align="center">
-  <strong>Kyoto Cedar Pavilion</strong> (<code>Golden Hour</code>) — Open-air hinoki veranda, wet cedar deck, ceramic teapot &amp; shoji frame looking across crimson autumn maples, glowing mossy stone lantern &amp; koi pond stepping stones
+  <img src="docs/media/studio-demo.gif" alt="LuminaStage Sprite Studio demo tour: hub, sample library, sprite generator, relight, arena, tile forge, parallax, turnaround, photo, cinema stage" width="86%" />
 </p>
 
 ---
 
-## True 3D LiDAR Mesh & Real-Time G-Buffer Breakdown
+## What's inside
 
-Inspect the live 3D reconstructed geometry and every intermediate physical buffer from the top bar (`Beauty` · `Clay` · `Mesh` · `Depth` · `Norm` · `Rough`):
+| Tool | Where | What it does |
+| :--- | :--- | :--- |
+| **Sprite Generator** | `/#/sprites` | Anchor a character (sample, upload, or generate) → build 4–8 frame strips → content-aware slicing → strip-wide alignment with a shared baseline → fps-true preview → masked single-frame repair → pixel-art pass → export |
+| **Project Library** | `/#/library` | Saved projects with thumbnails, persisted in IndexedDB in your browser |
+| **Sample Library** | `/#/samples` | Ten original bundled assets; every flow works without an API key |
+| **Relightable Sprites** | `/#/relight` | Three.js preview of any library sprite under movable colored lights, with a real normal map |
+| **Playtest Arena** | `/#/arena` | Keyboard physics playground (run, jump, platforms, camera follow) that imports any project from your library |
+| **Tileset Forge** | `/#/tiles` | Seamless material → local autotile composition (16-tile corner and 47-tile blob layouts) → grid painter → Godot `TileSet` + Tiled exports |
+| **Parallax Diorama** | `/#/parallax` | Depth-band layer split (the five stage scenes plus a meadow sample) with a WebGL2 multi-plane viewer and pointer parallax |
+| **Turnaround** | `/#/turnaround` | Eight-direction viewer and sheet export; optionally one priced generation call |
+| **Photo to Sprite** | `/#/photo` | Upload a photo, automatic cutout, locally built idle-bob and walk cycles, sprite-sheet export |
+| **Cinema Stage** | `/stage.html` | The original photorealistic WebGL2 relighting stage, unchanged (separate page) |
 
-<p align="center">
-  <img src="docs/media/gbuffer-grid.png" alt="2x2 Pipeline Breakdown: 3D LiDAR Mesh Wireframe, 24-bit Metric Depth, Camera-Space Normals, and Clay Ray-Traced Relight" width="100%" />
-</p>
+The hub lives at `/`; the cinema stage lives at `/stage.html`. The hub uses hash routes
+(`/#/sprites`, `/#/arena`, …), so it works on any static host and below any subpath without server
+rewrites.
 
-*Top-left: **3D LiDAR Mesh** (world-space topological contour wireframe proving real sculpted 3D depth) · Top-right: **24-bit Metric Depth** (`FloatType` GPU G-buffer) · Bottom-left: **Camera-Space Surface Normals** · Bottom-right: **Clay Ray-Traced Relight** (shadows, RTAO, RTGI & gobos isolated).*
+### Sprite Generator
 
----
+| Aligned preview | Playtest Arena | Tileset Forge painter | Parallax Diorama |
+| :---: | :---: | :---: | :---: |
+| ![Sprite Generator aligned preview](docs/media/studio-sprite-preview.png) | ![Playtest Arena](docs/media/studio-arena.png) | ![Tileset Forge painter](docs/media/studio-tiles.png) | ![Parallax Diorama](docs/media/studio-parallax.png) |
 
-## Rendering & 2-Layer LDI 3D Pipeline
+The heavy pixel work (alpha masks, connected-component slicing, alignment, normal maps, depth-band
+splits, pixelization) runs in pure functions on RGBA buffers inside Web Workers, so the UI stays
+responsive and every step is unit-tested.
 
-```mermaid
-flowchart LR
-  A["Film Plate + Depth Anything V2 / Gemini NB3<br/>(Color, 24-bit Depth, Normals, Roughness)"] --> B["setLoader.js (2-Layer LDI)<br/>L1 640x360 Hero Mesh + L2 Disocclusion Fill<br/>+ Float32 Metric Depth G-Buffer"]
-  B --> C["cinemaShader.js (WebGL2)<br/>GGX PBR + Gobos + Soft RT Shadows<br/>RTAO/RTGI + Glossy Refl + Volumetrics<br/>+ 3D Dust Motes + LiDAR Mesh View"]
-  C -->|"HalfFloat Linear HDR RGB<br/>+ View Metric Depth in .a"| D["cinemaPost.js Pass 1<br/>16-Tap Vogel Bokeh DoF"]
-  D --> E["Pass 2-3<br/>Separable HDR Bloom +<br/>Anamorphic Streak"]
-  E --> F["Pass 4 Composite<br/>Film LUT + Grain + 2.39:1 + A/B Wipe"]
-  F --> G["Overlay Pass<br/>3D Light TransformControls Gizmos"]
-```
+### Cinema Stage
 
-### Curated Cinema Lighting Rigs (`src/rigs.js`)
-- **Xmas Hearth** — `2200K` golden hearth key, `9200K` Nordic window mullions rim, `3000K` dappled pine canopy sparkle, Kodak 2383 print LUT.
-- **Moonlit Gallery** — `3000K` sculptural amber egg-crate key, glacial cyan rim, circular plinth snoot, Teal & Orange LUT.
-- **Noir Blinds** — `6800K` moonlight through angled Venetian Blinds gobo, emerald banker's desk snoot, silver-gelatin Noir B&W LUT.
-- **Cyber Neon** — magenta snoot key, electric cyan studio-grid rim, copper hair kicker, ACES Filmic + heavy horizontal anamorphic streak flare.
-- **Golden Hour** — low `2700K` dappled golden sun + `7500K` twilight sky fill.
-- **High-Key Studio** — balanced `5600K` / `6200K` / `4800K` commercial 3-point softbox lighting.
+`/stage.html` is the original LuminaStage: a single architectural film plate plus metric depth,
+camera-space normals, and PBR roughness becomes a deep, interactive 3D soundstage in WebGL2 —
+2-layer LDI reconstruction, ray-traced studio lights with Kelvin/gel color, projected gobos,
+soft shadows, RTAO/RTGI, glossy reflections, 3D dust motes, golden-angle bokeh DoF, five film LUTs,
+a keyframe dolly director, and a direct Gemini Nano Banana 3 set-generation modal.
+
+| Studio viewport | Live A/B split wipe | G-buffer inspector | Alpine Christmas Chalet |
+| :---: | :---: | :---: | :---: |
+| ![LuminaStage Studio Interface](docs/media/hero-chalet-ui.png) | ![Live A/B Split Wipe](docs/media/ab-split-chalet.png) | ![G-Buffer Grid](docs/media/gbuffer-grid.png) | ![Alpine Chalet](docs/media/hero-chalet-cinema.png) |
+
+Five photorealistic sets ship in `public/sets/` and load locally with no key:
+[Venetian Mirror Colonnade](docs/media/venetian-palazzo.png),
+[1948 Noir Detective Study](docs/media/noir-detective.png),
+[Factory Cyber Atelier](docs/media/cyber-atelier.png), and
+[Kyoto Cedar Pavilion](docs/media/kyoto-pavilion.png).
 
 ---
 
 ## Quick Start
 
 ### Prerequisites
-- **Node.js 20+** (Node 22+ recommended)
+
+- **Node.js 22+**
 - A WebGL2-capable browser with hardware acceleration enabled
 
-### Install & Run Locally
+### Install & run locally
 
 ```bash
 git clone https://github.com/KunalSiyag/lumina-stage.git
@@ -126,95 +86,149 @@ npm install
 npm run dev
 ```
 
-Open **http://localhost:5190/stage.html** in your browser for the cinema stage. All 5 photorealistic 3D cinema sets load locally with zero external API keys required. The Studio hub lives at **http://localhost:5190/**.
+`npm run dev` serves the app on **http://localhost:5190/**:
 
-### Build Production Bundle
+- **Studio hub** — `http://localhost:5190/`
+- **Cinema stage** — `http://localhost:5190/stage.html`
+
+Everything except live generation works **without an API key**: load the Fox Mechanic sample, slice
+and align strips, run the arena, forge tilesets, split parallax layers, and export every format. See
+[Bring your own key](#bring-your-own-key-byok) for what a key adds.
+
+## Build & Preview
 
 ```bash
 npm run build
 npm run preview
 ```
 
----
+`npm run build` emits the production bundle to `dist/` with both entry points
+(`dist/index.html` and `dist/stage.html`) and all assets referenced with relative URLs.
+`npm run preview` serves that bundle on **http://localhost:5190/** exactly as a static host would —
+this is the configuration GitHub Pages deploys. The build needs no API keys and no backend.
 
-## Direct Google Gemini Nano Banana 3 Integration
+## Validation
 
-LuminaStage talks **directly** to Google's Gemini Interactions API (`v1beta/interactions`, model `gemini-nano-banana-3`) — no third-party wrapper or `fal.ai` dependency.
-
-### Option 1 — In-Browser `+ AI Set` Studio Modal
-1. Start the dev server with your Google Gemini key (or paste your key directly in the modal — it stays in your browser / local Vite proxy):
-   ```bash
-   GEMINI_API_KEY="AIza..." npm run dev
-   ```
-2. Click **`+ AI Set`** in the top bar.
-3. Enter an architectural prompt **or upload any photo**, and click **Generate & Load Stage**.
-4. LuminaStage generates/loads the neutral plate, extracts aligned **rainbow metric depth** and **camera-space normals** in parallel, saves the set under `public/sets/<slug>/`, updates `public/sets/manifest.json`, and mounts it live as a 2-Layer LDI 3D stage.
-
-### Option 2 — Standalone Node CLI
+Each of these commands runs from the repository root after `npm install` and exits 0 on a healthy
+checkout:
 
 ```bash
-# Generate from a text prompt
-GEMINI_API_KEY="AIza..." npm run generate -- \
-  --name "Kyoto Rainy Tea House" \
-  --prompt "Cedar-and-stone Kyoto tea house interior overlooking a misty bamboo courtyard, tatami floor, shoji screens" \
-  --rig golden
-
-# Or convert an existing photograph into a relightable 3D stage
-GEMINI_API_KEY="AIza..." npm run generate -- \
-  --name "My Studio Loft" \
-  --image ./my-photo.jpg \
-  --rig studio
+npm run typecheck
+npm run lint
+npm run test
+node scripts/verify-stage.mjs
 ```
 
-### Option 3 — Drag & Drop Custom Maps
-Drag any color plate (plus optional files named `*depth*`, `*norm*`, `*rough*`) directly onto the LuminaStage viewport to reconstruct and relight it instantaneously.
+- `npm run typecheck` — strict TypeScript (`tsc --noEmit`) over the whole hub, with no errors.
+- `npm run lint` — ESLint over the repository, with no findings.
+- `npm run test` — the full Vitest suite: pipeline and export-writer units, store, wizard flows,
+  and the Pages workflow contract, all passing.
+- `node scripts/verify-stage.mjs` — the cinema-stage regression gate: it exits 0, prints
+  `ERRORS: []`, reports WebGL2 plus the five shipped set ids in `GL_INFO`, and leaves seven named
+  screenshots under `/tmp/lumina-verify-v2/`. It starts its own server on port 5193 and Chrome on
+  9333, so keep those ports free while it runs (it takes a few seconds to about half a minute).
 
----
+Export writers are additionally verified by a headless Godot 4.7 import gate under `tests/godot/`;
+the browser-downloaded sprite bundles and tilesets import cleanly into a real project.
 
-## Controls & Keyboard Shortcuts
+## Bring your own key (BYOK)
 
-| Input / Shortcut | Action |
-| :--- | :--- |
-| **Left Drag / Right Drag / Scroll** | Orbit, pan, and dolly virtual cinema camera |
-| **`W A S D` + `Q E`** | Smooth cinema camera trucking & vertical pedestal crane |
-| **Click Light Fixture / Drag Gizmo** | Select & translate any studio light in 3D space |
-| **`Shift + Click`** or **`F` + Click** | **Rack Focus** — sample exact metric depth at cursor & glide optical bokeh plane |
-| **`1` – `5`** | Switch between all 5 photorealistic cinema sets |
-| **`P`** | Toggle **3D Sway** (subtle Steadicam 3D parallax breathing) |
-| **`B`** | Toggle interactive **A/B Split Wipe** (Original Plate vs Lumina RT) |
-| **`C`** | Toggle **`2.39:1` CinemaScope** letterbox framing |
-| **`G`** | Show / hide 3D studio light gizmos |
-| **`H`** | Toggle **Clean Cinema View** (hide all UI chrome) |
-| **`R`** | Reset camera to calibrated master framing |
-| **`Space`** | Play / pause **Dolly / Crane Keyframe** camera spline |
+All generation is **bring-your-own-key** and runs **zero-cost until you paste one**:
 
----
+- Paste your Google Gemini API key in the hub's key panel (or the stage's modal). It is stored only
+  in your browser's `localStorage`, is masked while typing, and is sent only to Google's
+  `generativelanguage.googleapis.com` endpoint as the `x-goog-api-key` header.
+- On a static host — GitHub Pages, or `npm run preview` locally — the app calls Google **directly
+  from your browser**. There is no server-side proxy in production: the built app never requests
+  `/api/*`, so your key never touches any server but Google's.
+- The local dev server optionally reads `GEMINI_API_KEY` from a git-ignored `.env.local` and offers
+  a dev-only proxy; production builds never use it.
+- Generation calls are made one at a time, never retried automatically, time out after 300 s, and
+  every call that reaches the network is logged in a visible cost ledger.
+- The current Gemini free tier has no paid image-model quota: without paid access a generation
+  returns the real quota error and the app shows it honestly — no fabricated images, no sample
+  quietly relabeled as generated output.
 
-## Project Structure
+Live generation commands (excluded from the validated command set above — they call Google's paid
+API with your key and need paid-tier access to succeed):
+
+```bash
+# Standalone 3D set generator for the cinema stage (requires GEMINI_API_KEY)
+GEMINI_API_KEY="AIza..." npm run generate -- \
+  --name "Kyoto Rainy Tea House" \
+  --prompt "Cedar-and-stone Kyoto tea house interior overlooking a misty bamboo courtyard" \
+  --rig golden
+```
+
+Inside the app, the same calls are available through the Sprite Generator's anchor/strip/repair
+steps, the Turnaround generator, the Tile Forge material call, Relight's normal-map call, and the
+stage's `+ AI Set` modal.
+
+## Deployment — GitHub Pages
+
+The repository deploys itself: `.github/workflows/pages.yml` triggers on every push to `main` (and
+manual dispatch), installs from the lockfile with `npm ci`, runs the production build, and publishes
+`dist/` through the official GitHub Pages actions. The workflow carries no secrets.
+
+The live site is served at **https://kunalsiyag.github.io/lumina-stage/** — the hub at that URL and
+the cinema stage at **https://kunalsiyag.github.io/lumina-stage/stage.html**. Because the build uses
+relative asset URLs and hash routes, it works unchanged under the `/lumina-stage/` subpath, and
+`dist/` can be dropped onto any static host.
+
+## Project structure
 
 ```text
 lumina-stage/
-├── index.html                  # Studio hub entry (React + TypeScript)
-├── stage.html                  # Cinema Studio viewport, inspector, camera dock & Gemini modal
-├── vite.config.js              # Local Gemini v1beta/interactions proxy & /api/save-set writer
+├── index.html                  # Studio hub entry (React 19 + strict TypeScript SPA)
+├── stage.html                  # Cinema stage entry (plain JS, unchanged)
+├── vite.config.js              # Multi-page build; dev-only Gemini + save-set middleware
 ├── src/
-│   ├── main.js                 # Three.js 2-Layer LDI orchestrator, 3D dust motes, Steadicam sway, gizmos, export
-│   ├── cinemaShader.js         # WebGL2 RT shadows, gobos, Cook-Torrance GGX, RTAO/RTGI, reflections, 3D Mesh view
-│   ├── cinemaPost.js           # HalfFloat HDR optical Bokeh DoF, bloom, anamorphic flare, 5 film LUTs, raw pass bypass
-│   ├── setLoader.js            # 2-Layer LDI builder (grazing-angle L1 + dilated L2 fill), depth decoder & GLB export
-│   ├── rigs.js                 # 6 curated lighting rigs, Kelvin blackbody physics, gobos, primes, LUTs
-│   ├── gemini.js               # Direct Google Gemini Nano Banana 3 browser client (zero fal.ai)
-│   └── style.css               # Carbon/amber ARRI-inspired floating studio UI theme
-├── public/sets/                # 5 photorealistic deep-3D sets (color + 24-bit depth + normals + roughness)
+│   ├── main.js                 # Stage: 2-layer LDI orchestrator, gizmos, exports (read-only)
+│   ├── cinemaShader.js         # Stage: WebGL2 RT shadows, gobos, RTAO/RTGI, reflections
+│   ├── cinemaPost.js           # Stage: HDR bokeh DoF, bloom, film LUTs
+│   ├── setLoader.js            # Stage: LDI builder, depth decoder, GLB export
+│   ├── rigs.js                 # Stage: six curated lighting rigs
+│   ├── gemini.js               # Stage: direct Gemini NB3 browser client
+│   ├── style.css               # Stage: carbon/amber UI theme
+│   ├── shared/                 # Hub-shared modules: Gemini client, RGBA/image utils,
+│   │                           #   pipeline (alpha, slice, align, normals, depth, pixelize, …),
+│   │                           #   export writers (sheet, PNG, GIF, APNG, ZIP, Godot, Tiled),
+│   │                           #   IndexedDB store (idb)
+│   └── studio/                 # Hub app: hash router, pages, sprite wizard, components,
+│                               #   theme tokens, read-only automation surface
+├── public/
+│   ├── sets/                   # Five cinema stage sets (color + 24-bit depth + normals + roughness)
+│   └── demo/                   # Original sample library (manifest + ten assets, all local)
+├── tests/                      # Vitest units + fixtures + the Godot headless import gate
 ├── scripts/
-│   ├── extract-depth-maps.py   # Depth Anything V2 Metric-Indoor-Large + disparity guided filter + normals/roughness
-│   ├── generate-set.mjs        # Standalone direct Gemini Nano Banana 3 CLI generator
-│   ├── verify-stage.mjs        # Automated headless Chrome WebGL2 zero-error verification harness
-│   └── record-reel.mjs         # Deterministic 720p24 showreel & G-buffer media capture pipeline
-└── docs/media/                 # Showcase 720p24 MP4 reel, preview GIF & rendered stills
+│   ├── verify-stage.mjs        # Stage regression gate (headless Chrome + WebGL2)
+│   ├── generate-set.mjs        # Standalone Gemini NB3 set generator (BYOK)
+│   └── build-*-fixtures.mjs    # Synthetic fixture builders for the test suite
+├── docs/media/                 # Screenshots, demo GIF and MP4
+└── .github/workflows/pages.yml # Pages deploy workflow
 ```
 
----
+## Sample library
+
+`public/demo/` holds ten original assets generated for this project — no third-party or stock art.
+One character (the Fox Mechanic) covers the full workflow: a 702×768 anchor, uneven 4-frame idle and
+walk strips that must be sliced by alpha components, an 8-view turnaround sheet, and a painted
+normal map. A seamless mossy cobblestone tile feeds the forge, a solid-background knight photo feeds
+Photo to Sprite, a painted mushroom feeds the pixel pass, and a meadow scene with a gray8 depth map
+feeds the parallax viewer. `public/demo/manifest.json` lists every asset with its consumers and
+provenance.
+
+## Stage controls & shortcuts
+
+| Input / Shortcut | Action |
+| :--- | :--- |
+| **Left Drag / Right Drag / Scroll** | Orbit, pan, and dolly the virtual cinema camera |
+| **`W A S D` + `Q E`** | Camera trucking and vertical pedestal crane |
+| **Click Light / Drag Gizmo** | Select and move any studio light in 3D |
+| **`Shift + Click`** | Rack focus — sample metric depth at the cursor and glide the bokeh plane |
+| **`1` – `5`** | Switch between the five sets |
+| **`P` / `B` / `C` / `G` / `H` / `R`** | Sway, A/B split wipe, CinemaScope, gizmos, clean view, reset camera |
+| **`Space`** | Play / pause the keyframe dolly spline |
 
 ## License
 
